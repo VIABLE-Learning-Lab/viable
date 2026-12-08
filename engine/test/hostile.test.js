@@ -417,7 +417,7 @@ async function panelServer({ panel = {}, traces = 'token', now = () => Date.now(
   const home = await (await post('/course/equivalent-fractions/home', { visitor: VISITOR_ID })).json();
   const card = home.units.flatMap((unit) => unit.activities).find((item) => item.state === 'open');
   const page = `/course/equivalent-fractions/${card.key}`;
-  const signIn = () => send('/teacher', { method: 'POST', headers: FORM, body: `token=${encodeURIComponent(token)}` });
+  const signIn = (more = '') => send('/teacher', { method: 'POST', headers: FORM, body: `token=${encodeURIComponent(token)}${more}` });
   return { handle, send, post, page, signIn, token, store };
 }
 const cookieOf = (answer) => answer.headers.get('set-cookie').split(';')[0];
@@ -441,7 +441,7 @@ test('a teacher’s cookie shows nothing on a learner’s ordinary page in the s
 
 test('a learner never gets run.trace, by any request', async () => {
   const server = await panelServer();
-  const forged = `viable_teacher=${Date.now() + 3600000}.${'a'.repeat(64)}`;
+  const forged = `viable_teacher=${Date.now()}.${Date.now() + 3600000}.0.${'a'.repeat(64)}`;
   for (const [what, query, headers] of [['no cookie', '', {}], ['?panel=1 alone', '?panel=1', {}], ['many params', '?panel=1&trace=1&traces=1', {}], ['a forged cookie', '?panel=1', { cookie: forged }], ['the old cookie’s shape', '?panel=1', { cookie: `viable_teacher=${'a'.repeat(64)}` }], ['a wrong bearer', '?panel=1', { authorization: 'Bearer nope' }]]) {
     assert.ok(!frames(await askFor(server, query, headers)).includes('run.trace'), what);
   }
@@ -454,22 +454,61 @@ test('a learner never gets run.trace, by any request', async () => {
   assert.ok(!frames(crossSite).includes('run.trace'), 'another site’s post with the cookie');
 });
 
-test('the session: a signed value with its expiry, narrow unless the panel needs it, and it can be ended', async () => {
+test('the session: a signed value that counts from its last use, narrow unless the panel needs it, kept when chosen, and ended everywhere', async () => {
   let at = 1800000000000;
   const server = await panelServer({ now: () => at });
+  const form = await (await server.send('/teacher', { headers: { accept: 'text/html' } })).text();
+  assert.match(form, /<input type="checkbox" name="keep" value="1"><span>Stay signed in on this computer/, 'off unless the teacher ticks it');
   const signed = await server.signIn();
   const header = signed.headers.get('set-cookie');
-  assert.match(header, /^viable_teacher=\d+\.[a-f0-9]{64};/);
+  assert.match(header, /^viable_teacher=\d+\.\d+\.0\.[a-f0-9]{64};/);
   assert.match(header, /Path=\/;/, 'the panel’s pages are outside /teacher');
   assert.ok(!/Max-Age|Expires/i.test(header), 'it ends with the browser');
   const cookie = header.split(';')[0];
-  const [exp, signature] = cookie.split('=')[1].split('.');
-  assert.equal(Number(exp), at + 8 * 3600000);
+  const [since, until, kept, signature] = cookie.split('=')[1].split('.');
+  assert.equal(Number(since), at);
+  assert.equal(Number(until), at + 8 * 3600000);
   assert.ok(!cookie.includes(server.token));
-  assert.equal((await server.send('/teacher/records.json', { headers: { cookie } })).status, 200);
-  assert.equal((await server.send('/teacher/records.json', { headers: { cookie: `viable_teacher=${Number(exp) + 3600000}.${signature}` } })).status, 401, 'a later expiry on the same signature');
-  at += 8 * 3600000 + 1;
-  assert.equal((await server.send('/teacher/records.json', { headers: { cookie } })).status, 401, 'the server checks the expiry itself');
+  const read = (held) => server.send('/teacher/records.json', { headers: { cookie: held } });
+  const fresh = await read(cookie);
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.headers.get('set-cookie'), null, 'not written again within the hour');
+  assert.equal((await read(`viable_teacher=${since}.${Number(until) + 3600000}.${kept}.${signature}`)).status, 401, 'a later end on the same signature');
+  assert.equal((await read(`viable_teacher=${since}.${until}.1.${signature}`)).status, 401, 'kept by hand');
+
+  at += 7 * 3600000;
+  const used = await read(cookie);
+  assert.equal(used.status, 200);
+  assert.match(used.headers.get('set-cookie'), /Path=\/;/);
+  assert.ok(!/Max-Age/.test(used.headers.get('set-cookie')), 'still ends with the browser');
+  const renewed = cookieOf(used);
+  assert.equal(renewed.split('=')[1].split('.')[0], since, 'the same session, from when it started');
+  assert.equal(Number(renewed.split('=')[1].split('.')[1]), at + 8 * 3600000, 'eight hours from its last use');
+  at += 2 * 3600000;
+  assert.equal((await read(cookie)).status, 401, 'the server checks the end itself');
+  assert.equal((await read(renewed)).status, 200, 'the renewed one goes on');
+
+  const keptIn = await server.signIn('&keep=1');
+  assert.match(keptIn.headers.get('set-cookie'), /^viable_teacher=\d+\.\d+\.1\.[a-f0-9]{64};.*Max-Age=2592000/);
+  assert.match((await server.signIn('&keep=yes')).headers.get('set-cookie'), /^viable_teacher=\d+\.\d+\.0\./, 'only the box keeps it');
+  at += 20 * 24 * 3600000;
+  const stays = await read(cookieOf(keptIn));
+  assert.equal(stays.status, 200, 'kept, twenty days on');
+  assert.match(stays.headers.get('set-cookie'), /Max-Age=2592000/);
+  const keptOn = cookieOf(stays);
+  at += 15 * 24 * 3600000;
+  assert.equal((await read(cookieOf(keptIn))).status, 401, 'a month on, not used since');
+  assert.equal((await read(keptOn)).status, 200, 'a month from its last use');
+
+  assert.equal((await server.send('/teacher/signout', { method: 'POST', headers: { origin: 'https://evil.example', cookie: keptOn } })).status, 403);
+  assert.equal((await read(keptOn)).status, 200, 'another site’s post ends nothing');
+  const elsewhere = cookieOf(await server.signIn());
+  at += 1;
+  const gone = await server.send('/teacher/signout', { method: 'POST', headers: { cookie: elsewhere } });
+  assert.equal(gone.status, 303);
+  assert.ok(gone.headers.getSetCookie().every((each) => /^viable_teacher=;.*Max-Age=0/.test(each)), 'not written again on the way out');
+  for (const each of [elsewhere, keptOn]) assert.equal((await read(each)).status, 401, 'signed out on every computer');
+  assert.equal((await read(cookieOf(await server.signIn()))).status, 200, 'and in again after it');
 
   const narrow = await panelServer({ panel: null, traces: false });
   assert.match((await narrow.signIn()).headers.get('set-cookie'), /Path=\/teacher;/);

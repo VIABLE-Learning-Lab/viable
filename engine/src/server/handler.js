@@ -12,6 +12,7 @@ import { isLocalName, refusedWithoutToken } from '../../../harness/src/net/local
 import { agentsFrom } from './library.js';
 import { checkLearner } from './memory.js';
 import { graphOf } from './runtime.js';
+import { renewals } from './session.js';
 
 const VERSION = PACKAGE.version;
 
@@ -513,6 +514,8 @@ export function createHandler({ agents, runtime, store = null, options = {}, rou
     const headers = new Headers(response.headers);
     if (!headers.has('x-request-id')) headers.set('x-request-id', requestId);
     for (const [name, value] of Object.entries(corsHeaders)) if (!headers.has(name)) headers.set(name, value);
+    // A teacher's session in use, written again so its time counts from now (session.js).
+    for (const cookie of renewals.get(request) || []) headers.append('set-cookie', cookie);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }, { sweep });
 }

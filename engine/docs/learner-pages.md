@@ -104,8 +104,11 @@ A proxy's `--learner-header` needs `--token-env` too. Who it names is stored as 
 the same store: a list of emails hashed elsewhere finds nobody, but someone holding the store could still try
 one person's email against it.
 
-Signing in at `/teacher` or `/console` gives a session that ends when the browser closes, or after 8 hours, whichever comes
-first. The server checks the time; it can't end one early from its side, short of changing the token. The
+Signing in at `/teacher` or `/console` gives a session that ends when the browser closes, or 8 hours after it was last
+used, whichever comes first. Ticking **Stay signed in on this computer** at sign-in keeps it for 30 days after its last
+use instead, closed browser or not. A session in use is written again at most once an hour, and the server checks the
+time. **Sign out** ends every session started before it, on any computer, a copied cookie included: its time is kept in
+the store as `teacher/signed-out`, or in memory on a server without one. Changing the token ends them all too. The
 cookie reaches only `/teacher`, `/console` and `/course`, where, at an address with `?try=1` (the console's **Try it**), it lets you try a course as a learner apart who isn't counted. At any other address it lifts nothing, so a session left on a shared computer doesn't change what a learner sees, unless the server has the panel (`--panel`), whose pages are elsewhere. Sign-in
 tries with the token are limited to 10 a minute from one address and 600 a minute overall, and a shared address, such as a
 school's or a proxy's, shares that 10.

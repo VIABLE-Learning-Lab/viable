@@ -87,8 +87,10 @@ makes a token at start and prints it once, so the grant is never decided by a he
 its links open a page with `?panel=1`, which is what asks for the panel. A page without it stays a learner's
 page, even in the browser you signed in on.
 
-That browser is the thing to watch on a shared computer. The session ends when the browser closes, or after 8
-hours, and the panel and the teacher's page each have a **Sign out**: use it before a learner sits down. Until
+That browser is the thing to watch on a shared computer. The session ends when the browser closes, or 8 hours
+after it was last used; leave **Stay signed in on this computer** off there, since it keeps the session for 30 days.
+The panel and the teacher's page each have a **Sign out**, which signs out every computer: use it before a learner
+sits down. Until
 then, anyone at that browser who types `?panel=1` sees what you see. In code, `learnerRoutes({ traces, panel })`;
 see `src/learner/watch.js`, where `watchSlot` is what a page gets and `watchHooks` is what a run tells it.
 

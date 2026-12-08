@@ -171,7 +171,7 @@ export function consoleRoutes({ settings = null, library = null, teacherToken = 
   return (ctx) => {
     if (!settings) return async () => null;
     const secret = () => ctx.options.token || teacherToken;
-    const session = teacherSession({ secret, now });
+    const session = teacherSession({ secret, now, ctx });
     const tools = { settings, library, classes: storeClasses(ctx.store), records: storeRecords(ctx.store), threads: storeThreads(ctx.store), memory: storeMemory(ctx.store), askModel: settings ? serverAskModel(settings, fetch, ctx.store) : null, web: webOver(outward), now, tryLink: tryHere, fetch, outward, examples, addresses, signIn, store: ctx.store, tabs: TABS, served: ctx.served, runTurn: ctx.runTurn };
 
     const { api, renderPage } = consoleApp({ tools, readBody: ctx.readBody, readJson: ctx.readJson });

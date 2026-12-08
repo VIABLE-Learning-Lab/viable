@@ -63,7 +63,7 @@ test('with no session the console asks for the token, opens nothing, and never t
   for (const [method, path] of [['POST', 'providers'], ['PUT', 'roles/reply'], ['DELETE', 'providers/x'], ['POST', 'providers/x/test']]) {
     assert.equal((await api(method, path, { name: 'X', base_url: 'https://x.example' })).status, 401, `${method} ${path}`);
   }
-  for (const cookie of ['viable_teacher=abc', `viable_teacher=${Date.now() + 3600000}.${'a'.repeat(64)}`]) assert.equal((await api('GET', 'models', null, { cookie })).status, 401, cookie);
+  for (const cookie of ['viable_teacher=abc', `viable_teacher=${Date.now()}.${Date.now() + 3600000}.0.${'a'.repeat(64)}`]) assert.equal((await api('GET', 'models', null, { cookie })).status, 401, cookie);
   assert.equal((await api('GET', 'models', null, { authorization: 'Bearer nope' })).status, 401);
   for (const path of [`/console?token=${TOKEN}`, `/console/models?token=${TOKEN}`, `/console/api/models?token=${TOKEN}`]) {
     const answered = await globalThis.fetch(`${url}${path}`, { redirect: 'manual' });

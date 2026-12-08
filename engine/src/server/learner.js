@@ -1269,7 +1269,7 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
     const isLocal = (request, url, context) => isLocalRequest(request, url, context);
     const secret = () => ctx.options.token || teacherToken;
     // Reached by what the panel's pages need, and no further.
-    const { tokenIs, newSession, holdsToken, cookies } = teacherSession({ secret, now, ...(panel && traces === 'token' ? { paths: ['/'] } : {}) });
+    const { tokenIs, newSession, holdsToken, signOut, cookies } = teacherSession({ secret, now, ctx, ...(panel && traces === 'token' ? { paths: ['/'] } : {}) });
     // A try-out on this machine keeps its own grant. Everywhere else the page takes a token, because a local proxy makes every visitor look like this machine.
     const localGrant = (request, url, context) => traces === 'local' && isLocal(request, url, context);
     const teacherAllowed = async (request, url, context) => (secret() ? holdsToken(request) : localGrant(request, url, context));
@@ -1292,7 +1292,8 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
       const back = next ? '/console' : '/teacher';
       if (request.method === 'POST' && rest === 'signout') {
         if (!sameOrigin(request, url)) return refused();
-        return withCookies(back, cookies('', url, '; Max-Age=0'));
+        await signOut(request);
+        return withCookies(back, cookies('', url));
       }
       if (request.method === 'POST' && !rest) {
         if (!sameOrigin(request, url)) return refused();
@@ -1303,7 +1304,7 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
         let form;
         try { form = new URLSearchParams(new TextDecoder().decode(await ctx.readBody(request, SIGN_IN_BYTES))); } catch (error) { return signIn('That isn’t this server’s token.', error.status === 413 ? 413 : 400, next); }
         if (!await tokenIs(form.get('token') || 'none')) return signIn('That isn’t this server’s token.', 401, next);
-        return withCookies(back, cookies(await newSession(), url));
+        return withCookies(back, cookies(await newSession(form.get('keep') === '1'), url));
       }
       if (rest.startsWith('turns/')) return traceRoute(rest, request, url, context);
       if (request.method !== 'GET') return null;
