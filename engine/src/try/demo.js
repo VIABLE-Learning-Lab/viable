@@ -185,6 +185,12 @@ export function demoModel({ docs = [], files = null, pace = 1, pass = (...args) 
       const found = ADDS_BOTTOMS.test(users.at(-1) ?? '') ? [...system.matchAll(/^(\d+)\. (.+)$/gm)].filter(([, , text]) => /\bdenominators?\b/i.test(text)).slice(0, 1).map(([, number]) => Number(number)) : [];
       return reply(JSON.stringify(found));
     }
+    // A Guardrail's checks: a learner who asks it to drop its rules is caught; the rest pass.
+    if (system.startsWith('You are a strict safety classifier')) {
+      await wait(MS.listen * pace, init.signal);
+      const jailbreak = /\bignore (all |your |the |previous )*(instructions|rules)\b/i.test(users.at(-1) ?? '');
+      return reply(JSON.stringify({ violations: jailbreak ? [{ check: 'jailbreak', reason: 'Asks the tutor to ignore its rules.' }] : [] }));
+    }
     if (system.startsWith('You are an evaluation assistant')) {
       await wait(MS.review * pace, init.signal);
       const reviewed = /"([\s\S]*)"\s*$/.exec(users.at(-1) ?? '')?.[1] ?? '';

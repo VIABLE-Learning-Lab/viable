@@ -24,6 +24,8 @@ import guardrail from './guardrail.js';
 import subagent from './subagent.js';
 import note from './note.js';
 
+export { STEP_CHOICES, describeChoices } from './choosing.js';
+
 export const STEP_MANIFESTS = Object.freeze([
   input, output, ask, llm, agent, router, image, speech, transcribe, knowledge, memory, state,
   condition, loop, each, parallel, http, component, transform, vetting, guardrail, subagent, note

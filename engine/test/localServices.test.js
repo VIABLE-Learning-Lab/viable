@@ -58,6 +58,25 @@ test('knowledge passages keep their headings, and Chinese is searched by charact
   assert.deepEqual(await search({ knowledgeBaseIds: ['sky'], query: 'volcanoes' }), []);
 });
 
+test('a package’s agent searches the knowledge base each run names, by its ref, and only that one', async (t) => {
+  const files = { 'ug.md': 'Assignment 1 for the undergraduate course: write a for loop that prints 1 to 10.', 'grad.md': 'Assignment 1 for the graduate course: build a generator over a streaming dataset.' };
+  const dir = folder(t, files);
+  const doc = pkg({
+    files: [{ ref: 'ug', name: 'ug.md', path: 'files/ug.md', title: 'Assignment 1' }, { ref: 'grad', name: 'grad.md', path: 'files/grad.md', title: 'Assignment 1' }],
+    knowledge_bases: [{ ref: 'py101', name: 'PY 101', file_refs: ['ug'] }, { ref: 'py601', name: 'PY 601', file_refs: ['grad'] }],
+    agents: [{ ref: 'a', name: 'Rubrics', graph: { entry: 's', nodes: [{ id: 's', type: 'knowledge', config: { knowledge_base_refs: ['{{context.course}}'], query: 'Assignment 1 loop' }, next: 'out' }, { id: 'out', type: 'output', config: { text: '{{s.context}}' } }] } }]
+  });
+  const grad = await runAgent(doc, { input: 'Assignment 1', context: { course: 'py601' }, dir });
+  assert.match(grad.output.text, /graduate course/);
+  assert.doesNotMatch(grad.output.text, /undergraduate/);
+  await assert.rejects(runAgent(doc, { input: 'Assignment 1', dir }), { code: 'knowledge_base_missing' });
+  await assert.rejects(runAgent(doc, { input: 'Assignment 1', context: { course: 'py999' }, dir }), /no knowledge base "py999"/);
+  // Both, on purpose: each passage says which it came from.
+  const both = await runAgent({ ...doc, agents: [{ ...doc.agents[0], graph: { ...doc.agents[0].graph, nodes: [{ ...doc.agents[0].graph.nodes[0], config: { knowledge_base_refs: ['py101', 'py601'], query: 'Assignment 1 loop' } }, doc.agents[0].graph.nodes[1]] } }] }, { input: 'x', dir });
+  assert.match(both.output.text, /from the knowledge base "PY 101"/);
+  assert.match(both.output.text, /from the knowledge base "PY 601"/);
+});
+
 test('a package’s files are checked, stay in its folder, and are text', async (t) => {
   const dir = folder(t, { 'a.md': 'A guide with enough words in it to be a passage of its own.' });
   const fails = (parts, pattern, code = 'knowledge_file_unreadable') => assert.rejects(packageKnowledge(pkg(parts), { dir })({ knowledgeBaseIds: ['kb'], query: 'guide' }), (error) => error.code === code && pattern.test(error.message));

@@ -11,10 +11,14 @@ const examples = readdirSync(new URL('../../examples/', import.meta.url)).filter
 
 test('the six example course packages and an agent file are valid, as are the schemas’ examples', () => {
   assert.equal(examples.length, 6);
-  for (const name of examples) assert.deepEqual(validateDocument(json(`../../examples/${name}`)), { kind: 'course-package', errors: [] }, name);
-  assert.deepEqual(validateDocument(json('../schemas/examples/agent.example.json')), { kind: 'agent', errors: [] });
-  assert.deepEqual(validateDocument(json('../schemas/examples/learning-events.example.json')), { kind: 'learning-events', errors: [] });
-  assert.deepEqual(validateDocument(json('../schemas/examples/teaching.example.json')), { kind: 'teaching', errors: [] });
+  // Each example follows its own advice: validate suggests nothing for any of them.
+  for (const name of examples) {
+    const result = validateDocument(json(`../../examples/${name}`));
+    assert.deepEqual([result.kind, result.errors, result.suggestions], ['course-package', [], []], name);
+  }
+  assert.deepEqual(validateDocument(json('../schemas/examples/agent.example.json')), { kind: 'agent', errors: [], suggestions: [] });
+  assert.deepEqual(validateDocument(json('../schemas/examples/learning-events.example.json')), { kind: 'learning-events', errors: [], suggestions: [] });
+  assert.deepEqual(validateDocument(json('../schemas/examples/teaching.example.json')), { kind: 'teaching', errors: [], suggestions: [] });
   for (const name of KINDS) {
     assert.equal(schemaFor(name).$schema, 'https://json-schema.org/draft/2020-12/schema');
     assert.equal(schemaFor(name).$id, `https://developers.viablelab.org/schemas/${name}.schema.json`, 'where the Developer Platform publishes it');
@@ -45,6 +49,11 @@ test('what doesn’t fit says where and why', () => {
   withFiles.files = [{ ref: 'notes', name: 'notes.md', url: 'https://example.org/notes.md' }];
   withFiles.knowledge_bases = [{ ref: 'kb', name: 'Notes', file_refs: ['notes', 'gone'] }];
   assert.deepEqual(validateDocument(withFiles).errors, ['$.knowledge_bases[0].file_refs[1]: the package has no file "gone"'], 'files and knowledge bases resolve too');
+  withFiles.knowledge_bases[0].file_refs = ['notes'];
+  withFiles.course.knowledge_base_ref = 'kb';
+  assert.deepEqual(validateDocument(withFiles).errors, [], 'a course names one of its knowledge bases for its AI');
+  withFiles.course.knowledge_base_ref = 'other';
+  assert.deepEqual(validateDocument(withFiles).errors, ['$.course.knowledge_base_ref: the package has no knowledge base "other"']);
   const events = { events: [{ type: 'writing.progress', data: { field: 'essay', keys: -1, keystrokes: 'abc' } }, { type: 'mouse.move' }] };
   assert.deepEqual(validateDocument(events).errors.sort(), [
     '$.events[0].data.field: must be one of "plan", "draft"',

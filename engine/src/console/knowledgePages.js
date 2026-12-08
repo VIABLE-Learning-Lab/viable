@@ -351,6 +351,7 @@ async function removeBase({ library }, match) {
   const { entry, kb } = await baseAt(library, match[1], match[2]);
   const using = searchers(entry, kb).map((agent) => `“${agent.name}”`);
   if (using.length) throw refused(`${using.join(', ')} ${using.length === 1 ? 'searches' : 'search'} this. Change ${using.length === 1 ? 'that agent' : 'those agents'} first.`, 409, 'knowledge_in_use');
+  if (entry.doc.course?.knowledge_base_ref === kb.ref) throw refused('The course names this knowledge base for its AI. Choose another in the course’s Settings first.', 409, 'knowledge_in_use');
   const alone = !entry.doc.course && !agentsIn(entry).length && knowledgeIn(entry).length === 1;
   if (alone) {
     await library.remove(entry.id);

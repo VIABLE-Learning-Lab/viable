@@ -31,6 +31,7 @@ function refErrors(pkg, graphKnowledgeRefs) {
   const knowledgeBases = refs(pkg.knowledge_bases);
   (pkg.knowledge_bases || []).forEach((kb, i) => (kb?.file_refs || []).forEach((ref, j) => { if (!files.has(ref)) errors.push(`$.knowledge_bases[${i}].file_refs[${j}]: the package has no file "${ref}"`); }));
   if (graphKnowledgeRefs) (pkg.agents || []).forEach((agent, i) => graphKnowledgeRefs(agent?.graph).forEach((ref) => { if (!knowledgeBases.has(ref)) errors.push(`$.agents[${i}].graph: the package has no knowledge base "${ref}"`); }));
+  if (pkg.course?.knowledge_base_ref != null && !knowledgeBases.has(pkg.course.knowledge_base_ref)) errors.push(`$.course.knowledge_base_ref: the package has no knowledge base "${pkg.course.knowledge_base_ref}"`);
   (pkg.course?.goals || []).forEach((goal, i) => { if (goal?.unit_ref != null && !units.has(goal.unit_ref)) errors.push(`$.course.goals[${i}].unit_ref: the package has no unit "${goal.unit_ref}"`); });
   (pkg.course?.activities || []).forEach((activity, i) => {
     const where = `$.course.activities[${i}]`;
@@ -58,5 +59,9 @@ export function validateDocument(doc, kind = kindOf(doc), graph = null) {
     if (graph) doc.agents?.forEach((agent, i) => errors.push(...graphErrors(graph.linkKnowledgeRefs(agent.graph, (ref) => `kb_${ref}`), `$.agents[${i}].graph`, graph.validateGraph)));
     errors.push(...refErrors(doc, graph?.graphKnowledgeRefs));
   }
-  return { kind, errors };
+  // A valid graph can still read a path or call a function that can't work, or lack a check: the
+  // host's suggestions say so (never errors).
+  const graphs = kind === 'agent' ? [['$.graph', doc.graph]] : kind === 'course-package' ? (doc.agents || []).map((agent, i) => [`$.agents[${i}].graph`, agent?.graph]) : [];
+  const suggestions = errors.length || !graph?.suggestGraph ? [] : graphs.flatMap(([where, item]) => graph.suggestGraph(item).map((tip) => `${where}: ${tip.message}`));
+  return { kind, errors, suggestions };
 }

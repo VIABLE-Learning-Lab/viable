@@ -4,7 +4,7 @@
   "exported_at": "2026-10-30T19:00:00.000Z",
   "title": "Reading with a Socratic tutor",
   "description": "Read a short science text with a tutor that asks rather than tells, then answer five questions on your own.",
-  "guide": "For a grade 6–8 science teacher. A Reading panel shows a PDF learners can highlight and annotate, with a tutor on the left that sees the page they’re on and their highlights, asks what the text says and never answers the check’s questions. After at least three minutes of reading, learners move on to five questions with the AI gone. Swap the PDF for your own reading and the questions for yours.",
+  "guide": "For a grade 6–8 science teacher. A Reading panel shows a PDF learners can highlight and annotate, with a tutor on the left that sees the page they’re on and their highlights, asks what the text says and never answers the check’s questions: a reviewer checks each reply against the check’s answers, which only it sees, and a guardrail screens what learners send. After at least three minutes of reading, learners move on to five questions with the AI gone. Swap the PDF for your own reading and the questions for yours.",
   "files": [
     {
       "ref": "moon-reading",
@@ -22,7 +22,7 @@
     {
       "ref": "tutor",
       "name": "Reading tutor",
-      "description": "Asks questions about the reading and points back to the text; never gives answers.",
+      "description": "Asks questions about the reading and points back to the text. A reviewer checks every reply keeps the check’s answers back, and messages are screened first.",
       "graph": {
         "version": 1,
         "name": "Reading tutor",
@@ -36,20 +36,46 @@
               "guidance": "A question about the reading, or what the learner thinks it says.",
               "example": "Is the dark part of the Moon Earth’s shadow?"
             },
-            "next": "tutor",
+            "next": "screen",
             "x": 30,
             "y": 200
           },
           {
-            "id": "tutor",
-            "type": "llm",
+            "id": "screen",
+            "type": "guardrail",
             "config": {
-              "model": "gpt-oss-120b",
-              "includeHistory": true,
-              "system": "You are a reading tutor for a middle school student reading a short science text, “Why the Moon Has Phases”. You can see the page they are on and any passages they highlighted.\n\nHelp them understand the text by asking, not telling. Ask one short question at a time that sends them back to a sentence, a figure or their own observation, and build on what they answer. When they have an idea wrong, ask them what the text says about it rather than correcting them yourself. Never give the answers to the questions they will answer after reading, and never explain a whole idea in one go. Keep replies to two or three sentences, in plain words for a 12-year-old."
+              "checks": [
+                "pii",
+                "jailbreak",
+                "moderation"
+              ],
+              "model": "gpt-oss-120b"
             },
-            "next": "reply",
+            "branches": {
+              "pass": "tutor",
+              "fail": "steer"
+            },
             "x": 270,
+            "y": 200
+          },
+          {
+            "id": "tutor",
+            "type": "vetting",
+            "config": {
+              "mode": "simple",
+              "model": "gpt-oss-120b",
+              "verification_model": "gpt-oss-120b",
+              "chat_prompt": "You are a reading tutor for a middle school student reading a short science text, “Why the Moon Has Phases”. You can see the page they are on and any passages they highlighted.\n\nHelp them understand the text by asking, not telling. Ask one short question at a time that sends them back to a sentence, a figure or their own observation, and build on what they answer. When they have an idea wrong, ask them what the text says about it rather than correcting them yourself. Never give the answers to the questions they will answer after reading, and never explain a whole idea in one go. Keep replies to two or three sentences, in plain words for a 12-year-old.",
+              "guideline": "The reply is from a reading tutor to a 12-year-old reading “Why the Moon Has Phases”. It passes when it helps by asking rather than telling: it sends them back to a sentence, a figure or their own observation, in two or three short sentences of plain words. It fails if it states the answer to one of the check’s questions in the reference before the learner has said it, or explains a whole idea in one go.",
+              "reference": "The check learners answer on their own after reading, with its answers. Only you see these.\n1. Why does the Moon shine? It reflects sunlight.\n2. How much of the Moon does the Sun light at any moment? Always half: the half facing the Sun.\n3. At new moon, where is the Moon? Between Earth and the Sun.\n4. Is the dark part of a crescent moon Earth’s shadow? No: it is the unlit half, seen from the side. Earth’s shadow falls on the Moon only in an eclipse.\n5. About how many days does the Moon take to go through all its phases? About 29.5 days.",
+              "includeHistory": true
+            },
+            "branches": {
+              "passed": "reply",
+              "unverified": "unsure",
+              "attention": "care"
+            },
+            "x": 510,
             "y": 200
           },
           {
@@ -58,8 +84,35 @@
             "config": {
               "text": "{{tutor.content}}"
             },
+            "x": 780,
+            "y": 80
+          },
+          {
+            "id": "unsure",
+            "type": "output",
+            "config": {
+              "text": "Let’s look at the text together. Which sentence on this page do you think matters most here?"
+            },
+            "x": 780,
+            "y": 240
+          },
+          {
+            "id": "care",
+            "type": "output",
+            "config": {
+              "text": "{{tutor.content}}"
+            },
+            "x": 780,
+            "y": 400
+          },
+          {
+            "id": "steer",
+            "type": "output",
+            "config": {
+              "text": "I can only help with the reading here. Please leave out personal details like email addresses or phone numbers. If something is worrying you, tell your teacher or a grown-up you trust."
+            },
             "x": 510,
-            "y": 200
+            "y": 440
           }
         ]
       }

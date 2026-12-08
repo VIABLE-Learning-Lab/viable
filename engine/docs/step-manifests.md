@@ -8,6 +8,12 @@ builder's notes, `schemas/steps.json` and the step docs. Runtime validation stay
 
 `npm run steps:build` writes `schemas/steps.json`. Never edit it by hand.
 
+Beside the manifests, `src/agents/steps/choosing.js` says which step fits which need: rules for
+choosing steps, needs (a requirement and the steps that meet it) and pairs that are easy to mix up,
+such as Guardrail and VETTING. `schemas/steps.json` and graph-schema carry it as `choosing`, so a
+person, the AI builder and a coding agent choose steps from the same text. A new step type, or one
+whose job changes, belongs there too; a test checks that every step it names exists.
+
 ## A manifest
 
 ```js

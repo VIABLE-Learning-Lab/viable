@@ -11,7 +11,8 @@
 import { MODEL_MODES } from '../config/modelModes.js';
 import { validSketch } from '../utils/agentCollaboration.js';
 import { agentVettingControls, vettingControlErrors } from '../../../harness/src/utils/vettingControls.js';
-import { describeSteps } from './steps/index.js';
+import { STEP_CHOICES, describeSteps } from './steps/index.js';
+import { FUNCTION_NAMES } from './expression.js';
 import { checkSchema, schemaFor } from '../../../harness/src/schemas.js';
 import { entryProblem } from '../../../harness/src/components/contract.js';
 
@@ -143,6 +144,7 @@ export function describeGraphSchema(limits = DEFAULT_GRAPH_LIMITS) {
       'Every node needs a unique string id and a known, available type.',
       'entry must name an existing node.',
       'Every next, branches, and condition case target must name an existing node.',
+      `Templates ({{ }}) and expressions read input (the message's text, so input.message is empty), context.<name> (fields an app sends with the run; Reference data in Try it), vars.<name>, history, and each earlier step's outputs as <step-id>.<path>. Expressions can call ${[...FUNCTION_NAMES].sort().join(', ')}. agents validate suggests fixes for a path or function that can't work.`,
       'A condition step checks config.cases [{when, to, label}] in order: the first case that holds decides, else config.default. label (1–60 characters) names a case on its connection; routing ignores it, and the step\'s result adds the matched case\'s case_number and label.',
       'An each step ("For each") runs its body once per item of config.items (a list, such as an llm list output), one item after another, up to max_items (default 10, at most 25). branches.each is the body\'s first step and the body\'s last step points back to the each step; branches.done (else next) runs after the last item. Body steps read the item as {{item}} and {{item_number}} (or the name in config.as). Its result: count, items, results [{item, number, outputs: {stepId: output}}] and values (config.collect worked out after each item, else the last body step\'s output). Body steps count toward the run\'s step and model call limits and can\'t reply or ask.',
       `An agent step's own tools: config.tools.steps lists at most ${AGENT_STEP_TOOLS} { name, description } and branches[name] is each tool's first step, whose last step points back to the agent step (as an each step's body does). The model calls a tool by name with one input, which the tool's steps read as {{tool.input}}; it gets back the last step's result. A tool's steps run one call at a time, count toward the run's limits, can't reply or ask, and can't hold another agent step. An activity's tools_off removes a tool by its name.`,
@@ -157,7 +159,9 @@ export function describeGraphSchema(limits = DEFAULT_GRAPH_LIMITS) {
       'A component step runs another team\'s method from its manifest, held inline in config.manifest (schemas/component.schema.json; slot step, runs http or mcp). config.inputs maps each field the manifest receives to a template, such as {"learner_message": "{{input}}"}; only those fields are sent, to the entry on a host its sends_to lists, without following a redirect, within 30 seconds and 1 MiB. Later steps read {{id.output}} and {{id.flags}} [{label, reason}]. A refusal, timeout or answer out of shape stops the run unless config.on_error is continue, which returns status=failed and error {code, message}. Hosts may run fewer kinds: VIABLE calls http components only, over public HTTPS, so an mcp component runs with viable-harness on your own machine.',
       `run_limits may set max_model_calls (${RUN_LIMITS.max_model_calls.join('–')}) and timeout_seconds (${RUN_LIMITS.timeout_seconds.join('–')}).`
     ],
-    // Each step type's settings, outputs and plain-language sentence, as the portal's step panel shows them.
+    // Which step for which need, read before choosing steps; then each step's settings, outputs and
+    // plain-language sentence, as the portal's step panel shows them.
+    choosing: JSON.parse(JSON.stringify(STEP_CHOICES)),
     steps: describeSteps(),
     documentation: 'https://developers.viablelab.org/agents/viablelab-api.md'
   };
@@ -568,16 +572,19 @@ function roughJsonSize(value) {
 export { slugify } from '../../../harness/src/utils/slug.js';
 
 // A course package names knowledge bases by ref: a Knowledge step's
-// config.knowledge_base_refs and an Agent step's config.tools.knowledge_base_refs.
-export const graphKnowledgeRefs = (graph) => (Array.isArray(graph?.nodes) ? graph.nodes : []).flatMap((node) => [node?.config?.knowledge_base_refs, node?.config?.tools?.knowledge_base_refs].filter(Array.isArray).flat());
+// config.knowledge_base_refs and an Agent step's config.tools.knowledge_base_refs. An entry that is a
+// template ({{context.knowledge_base}}) names one per run and stays as it is.
+const runTimeEntry = (entry) => typeof entry === 'string' && entry.includes('{{');
+export const graphKnowledgeRefs = (graph) => (Array.isArray(graph?.nodes) ? graph.nodes : []).flatMap((node) => [node?.config?.knowledge_base_refs, node?.config?.tools?.knowledge_base_refs].filter(Array.isArray).flat()).filter((ref) => !runTimeEntry(ref));
 
 /** A package's graph with its knowledge base refs as the IDs the engine reads (idOf: ref → ID). */
 export function linkKnowledgeRefs(graph, idOf) {
   if (!Array.isArray(graph?.nodes)) return graph;
   return { ...graph, nodes: graph.nodes.map((node) => {
     let config = node?.config;
-    if (Array.isArray(config?.knowledge_base_refs)) { const { knowledge_base_refs: refs, ...rest } = config; config = { ...rest, knowledge_bases: refs.map(idOf) }; }
-    if (Array.isArray(config?.tools?.knowledge_base_refs)) { const { knowledge_base_refs: refs, ...tools } = config.tools; config = { ...config, tools: { ...tools, knowledge_bases: refs.map(idOf) } }; }
+    const link = (refs) => refs.map((ref) => (runTimeEntry(ref) ? ref : idOf(ref)));
+    if (Array.isArray(config?.knowledge_base_refs)) { const { knowledge_base_refs: refs, ...rest } = config; config = { ...rest, knowledge_bases: link(refs) }; }
+    if (Array.isArray(config?.tools?.knowledge_base_refs)) { const { knowledge_base_refs: refs, ...tools } = config.tools; config = { ...config, tools: { ...tools, knowledge_bases: link(refs) } }; }
     return config === node?.config ? node : { ...node, config };
   }) };
 }

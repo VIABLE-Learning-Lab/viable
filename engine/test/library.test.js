@@ -102,6 +102,29 @@ test('a course made in the console reaches learners with no restart, and a chang
   assert.match(await (await page(other, '/course/fractions')).text(), /Fractions/);
 });
 
+test('a course names the knowledge base its AI searches, where an agent of it searches the one each run names', async () => {
+  const handler = await app();
+  const perRun = pkg('Python');
+  perRun.files = [{ ref: 'intro-notes', name: 'intro.md', type: 'text/markdown', url: 'https://files.example/intro.md' }];
+  perRun.knowledge_bases = [{ ref: 'intro', name: 'Intro Python', file_refs: ['intro-notes'] }, { ref: 'seminar', name: 'Graduate Python', file_refs: ['intro-notes'] }];
+  perRun.agents[0].graph.nodes.splice(1, 0, { id: 'search', type: 'knowledge', config: { knowledge_base_refs: ['{{context.knowledge_base}}'] }, next: 'reply' });
+  perRun.agents[0].graph.nodes[0].next = 'search';
+  const added = await handler(new Request(`${URL_BASE}/console/api/courses/from-file`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-file-name': 'python.json' }, body: JSON.stringify(perRun) }));
+  const { go } = await json(added);
+  const code = go.split('/').pop();
+  const settings = async () => (await handler(new Request(`${URL_BASE}/console/courses/${code}/settings`, { headers: { authorization: `Bearer ${TOKEN}`, accept: 'text/html' } }))).text();
+  assert.match(await settings(), /Knowledge base the course’s AI searches/);
+  await json(await call(handler, 'PUT', `courses/${code}`, { version: 1, title: 'Python', knowledge_base_ref: 'intro' }));
+  assert.match(await settings(), /value="intro" checked/);
+  const refusedRef = await call(handler, 'PUT', `courses/${code}`, { version: 2, title: 'Python', knowledge_base_ref: 'nowhere' });
+  assert.equal(refusedRef.status, 400, 'only one of the course’s own');
+  await json(await call(handler, 'PUT', `courses/${code}`, { version: 2, title: 'Python', knowledge_base_ref: '' }));
+  assert.match(await settings(), /value="" checked/, 'none again');
+  // A course whose agents choose their own knowledge has nothing to choose here.
+  const { go: plain } = await json(await call(handler, 'POST', 'courses', { title: 'Fractions' }));
+  assert.doesNotMatch(await (await handler(new Request(`${URL_BASE}${plain}/settings`, { headers: { authorization: `Bearer ${TOKEN}`, accept: 'text/html' } }))).text(), /Knowledge base the course’s AI searches/);
+});
+
 test('an activity: saved through its form, hidden from learners until opened, and the file it makes passes the format', async () => {
   const handler = await app();
   await json(await call(handler, 'POST', 'courses', { title: 'Fractions' }));

@@ -623,7 +623,7 @@
           "label": "Use knowledge",
           "widget": "knowledge_bases",
           "level": "setup",
-          "tip": "Up to 5 knowledge bases it can search, browse by section heading and read section by section, like a researcher."
+          "tip": "Up to 5 knowledge bases it searches together, browses by heading and reads by section, or one each run names, such as {{context.knowledge_base}}."
         },
         {
           "key": "tools.steps",
@@ -1863,10 +1863,12 @@
       "label": "Knowledge",
       "category": "knowledge",
       "summary": "Search your knowledge bases and pass the best passages, with sources, to later steps.",
-      "use": "Search only, no chat model: fast and cheap. One search of 1–5 knowledge bases for the query it is given; returns passages with sources and a count. Best before an llm that must answer only from the sources. Short follow-ups (“and on Saturday?”) search better after an llm rewrites them.",
+      "use": "Search only, no chat model: fast and cheap. One search of 1–5 knowledge bases for the query it is given; returns passages with sources and a count. Best before an llm that must answer only from the sources. Short follow-ups (“and on Saturday?”) search better after an llm rewrites them. Several knowledge bases are searched as one pool and ranked together (each passage names its own), so list several only when their material may mix. To keep collections apart (two courses, undergraduate and graduate), search only the one a run needs: knowledge_bases [\"{{context.knowledge_base}}\"] with its ID sent in the run’s context. Any knowledge base of the agent’s project can be named; none sent stops the step, never searching others.",
       "guide": [
         "Insert {{stepId.context}} into an LLM’s instructions: numbered passages with titles and addresses, ready to cite as [n].",
         "Each knowledge base searches by keywords and meaning, reranked, or by keywords alone (no AI calls), as set on the knowledge base. {{stepId.results}} holds each passage, score and source; {{stepId.count}} is 0 when nothing matched, so a Branch can handle it.",
+        "Several knowledge bases are searched together and their passages ranked as one list, so similar material from two of them, such as an undergraduate and a graduate course, can mix. Each passage says which one it came from.",
+        "To use one agent for many courses, choose Chosen by each run and send the knowledge base’s ID with each run, such as context.knowledge_base. A run that sends none stops at this step; it never searches others instead. Any knowledge base of this project can be named.",
         "Manage documents and websites under Build → Knowledge."
       ],
       "keywords": "rag retrieval search documents pdf files website vector embeddings sources passages",
@@ -1912,7 +1914,7 @@
           "label": "Knowledge bases",
           "widget": "knowledge_bases",
           "level": "setup",
-          "tip": "1 to 5 knowledge bases of this project to search together."
+          "tip": "1 to 5 knowledge bases of this project, searched together, or one each run names, such as {{context.knowledge_base}}."
         },
         {
           "key": "query",
@@ -3191,12 +3193,13 @@
       "label": "VETTING",
       "category": "safety",
       "summary": "Have an independent reviewer check each reply against your rules, and revise it until one passes.",
-      "use": "Two model calls per attempt (a reply and an independent review, up to max_attempts, 1–10, default 3); one when an earlier step’s answer (draft) passes as written. For replies that must follow rules before they reach learners: tutoring that guides without giving answers away (mode full, with an answer key), and course, program or library assistants that may state only what their syllabus, catalog or guides say (a guideline with a reference). Same logic as the /v1/vetting endpoints. Exits: passed, unverified, attention.",
+      "use": "Makes the reply itself follow your rules: a reviewer checks it and the reply model rewrites it with the reviewer’s feedback until it passes. Two model calls per attempt (a reply and an independent review, up to max_attempts, 1–10, default 3); one when an earlier step’s answer (draft) passes as written. For text that must follow rules before it reaches people: tutoring that guides without giving answers away (mode full, with an answer key); course, program or library assistants that may state only what their syllabus, catalog or guides say (a guideline with a reference); and drafts held to a standard, such as a rubric that must match a course’s objectives or feedback that must follow a rubric (draft, a guideline, the source as reference, require_closing_question false). Same logic as the /v1/vetting endpoints. Exits: passed, unverified, attention. To screen or block what people send (personal data, jailbreaks, off topic), use a Guardrail: one check that only picks a path.",
       "guide": [
         "Each attempt: the reply model writes, then the reviewer model checks the reply in a separate call. A failed review goes back as feedback for the next attempt. The reviewer’s rules live in this step, apart from the reply model’s instructions, so a learner can’t talk the reviewer out of them.",
         "A guideline checks your rules (like /v1/chat/vetting); a reference gives the reviewer material to check facts against, such as the passages an answer came from. An answer key checks a question’s answer isn’t given away (like /v1/vetting/full): a reply that confirms an answer as the learner’s own passes, and one that supplies it fails. Where code finds the learner has written the answer (a number, or a few words), both models are told they are right: the reply says so and may discuss it, and a reply that leaves them unsure fails. The reviewer reads the reply, never the learner’s words. Only the reviewer sees the reference and the answer key.",
         "To check a reply another step wrote (an agent that answered from your knowledge, say), put it in Answer to review, such as {{research.content}}, and give the reviewer the sources as reference. A reply that passes is used exactly as written; the reply model revises it only after a failed review.",
         "A learner waits for every round, a reply and a review, with nothing on the page until one passes. That is a choice to make: fewer Attempts or a faster Reviewer model means a shorter wait and more replies ending unverified; more means the other way. The defaults are a place to start, and Try it and Run history show how long a reply took.",
+        "Guardrail or VETTING? A guardrail decides whether text goes on and changes nothing, so it suits what people send. VETTING makes a reply follow your rules by reviewing it and rewriting it until it passes, so it suits what the AI says. A tutor for students often has both: a guardrail on the message, VETTING on the reply.",
         "Exits: passed (the reviewer approved), unverified (attempts ran out or a review couldn’t run), needs attention (the reply model flagged a safety concern and wrote a caring reply, which isn’t reviewed). Read the reply as {{stepId.content}}. A review is a model judgment, not a guarantee."
       ],
       "keywords": "vetting verify verification review reviewer tutor safety pedagogy answer key retry check policy guideline course syllabus library guard output",
@@ -3759,13 +3762,14 @@
       "version": 1,
       "label": "Guardrail",
       "category": "safety",
-      "summary": "Check text for personal data, jailbreaks, harmful content, off-topic requests or your own policy.",
-      "use": "pii is pattern matching with no model (emails, phone, payment card and US SSN numbers); jailbreak, moderation, off_topic and custom share one model call. Exits pass and fail. For public or student-facing input, or to screen a reply before it is sent. A model judgment, not a guarantee; for rules a reply must follow, VETTING revises instead of only failing.",
+      "summary": "Check text once and go to pass or fail: personal data, jailbreaks, harmful content, off-topic requests or your own policy.",
+      "use": "Decides whether text may go on and rewrites nothing: on fail, the steps you connect say what happens. For what people send to a public or student-facing chat, and to stop a reply outright (one with personal data, say). pii is pattern matching with no model (emails, phone, payment card and US SSN numbers); jailbreak, moderation, off_topic and custom share one model call. Exits pass and fail. A model judgment, not a guarantee. For rules a reply must follow (no answers given away, only what the sources say), use VETTING, which reviews the reply and rewrites it until it passes.",
       "guide": [
         "Personal data needs no model: emails, phone numbers, payment card and US Social Security numbers. {{stepId.redacted_text}} masks them.",
         "Allowed topic is read only by the Off topic check, and Custom policy only by the Custom policy check. To judge follow-up questions in context, turn on earlier turns.",
         "The other checks share one model call. Connect pass and fail to reply safely or carry on; {{stepId.flagged}} gives each finding and its reason.",
-        "A guardrail is a model judgment, not a guarantee. Put one before your main model to screen input, or after it to screen output."
+        "A guardrail is a model judgment, not a guarantee. Put one before your main model to screen what learners send, or after it to stop a reply outright.",
+        "Guardrail or VETTING? A guardrail decides whether text goes on and changes nothing, so it suits what people send. VETTING makes a reply follow your rules by reviewing it and rewriting it until it passes, so it suits what the AI says. A tutor for students often has both: a guardrail on the message, VETTING on the reply."
       ],
       "keywords": "safety moderation pii personal data jailbreak prompt injection policy filter check off topic",
       "calls_model": "some",
@@ -4098,5 +4102,201 @@
         "text": ""
       }
     }
-  ]
+  ],
+  "choosing": {
+    "rules": [
+      "Start from what the request requires. Give each hard requirement, something that must happen every time, a step that does it; put soft goals (warm, brief, encouraging) in instructions. Add no step just in case.",
+      "A rule written only in a model’s instructions is a request the model may not follow. What a step may read is held by what it is connected to, such as the knowledge bases it searches, which no model can change. What a reply may say is held best by a step that checks it: VETTING, or a guardrail that stops it.",
+      "Who reads the replies decides the checks. Learners, minors above all, or the public: screen what they send with a guardrail. Rules about what the AI may say (no answers given away, only what the sources say, a rubric to meet): VETTING on the reply. A tool for staff that drafts for a person to review needs a check only for rules that must hold every time.",
+      "Take the cheapest step that meets a requirement: no chat model (Branch, Values, Knowledge, State, Fetch URL) before one call (LLM, Router, Guardrail) before several (Agent, VETTING).",
+      "Readers see a reply as it is written only when an LLM or Agent step leads straight to a Reply whose text is just its {{id.content}}. A check between them makes readers wait for the whole reply, so check what people send before the answering step when waiting matters, and review the reply after it when accuracy matters more.",
+      "In a course activity the platform gives the agent what the learner has open and the teacher’s How the AI helps: reply steps get the goal, standard or durable skill and how far to go as instructions, a VETTING step checks replies against them, and templates can read {{context.workspace.teaching.goal}}, {{context.workspace.teaching.help}} and {{context.workspace.teaching.standard.description}}. Build a general tutor and leave the subject, grade and answer policy to each activity."
+    ],
+    "needs": [
+      {
+        "need": "Answer from your documents when one search is enough",
+        "steps": [
+          "knowledge",
+          "llm"
+        ],
+        "how": "A Knowledge step, then an LLM whose instructions include {{search.context}}."
+      },
+      {
+        "need": "Answer open questions that need several searches or whole sections",
+        "steps": [
+          "agent"
+        ],
+        "how": "An Agent step with the knowledge bases under tools.knowledge_bases."
+      },
+      {
+        "need": "Keep collections apart, such as two courses with an assignment of the same name, or undergraduate and graduate material",
+        "steps": [
+          "knowledge",
+          "agent",
+          "condition"
+        ],
+        "how": "One knowledge base per collection, and each run searches only its own: fixed in the step, a Branch to one Knowledge step per collection, or named per run as {{context.knowledge_base}} so one agent serves every course. Several knowledge bases in one step are searched as one pool."
+      },
+      {
+        "need": "Search across collections on purpose",
+        "steps": [
+          "knowledge",
+          "agent"
+        ],
+        "how": "List them in one step, up to 5. Their passages are ranked together and each names its knowledge base."
+      },
+      {
+        "need": "Screen or block what people send: personal data, jailbreaks, harmful content, another subject",
+        "steps": [
+          "guardrail"
+        ],
+        "how": "A Guardrail before the answering step; connect fail to a reply that steers back."
+      },
+      {
+        "need": "Make what the AI says or drafts follow rules: no answers given away, only what the sources say, a rubric or standard to meet",
+        "steps": [
+          "vetting"
+        ],
+        "how": "VETTING on the reply: an answer key (mode full), or a guideline with a reference; draft reviews an earlier step’s answer."
+      },
+      {
+        "need": "Choose a path by something an earlier step already decided: a count, a status field, a check’s result",
+        "steps": [
+          "condition"
+        ],
+        "how": "A Branch on that field. No model call."
+      },
+      {
+        "need": "Sort requests by kind when only their words tell",
+        "steps": [
+          "router",
+          "llm"
+        ],
+        "how": "A Router, or an LLM that returns the kind as a named field and a Branch on it."
+      },
+      {
+        "need": "A judgment, label, score or fields for later steps or the calling app",
+        "steps": [
+          "llm",
+          "output"
+        ],
+        "how": "An LLM with named outputs; the Reply step’s data returns them to the app."
+      },
+      {
+        "need": "Work out values or text from earlier outputs",
+        "steps": [
+          "transform"
+        ],
+        "how": "A Values step. No model call."
+      },
+      {
+        "need": "The same steps for every item of a list",
+        "steps": [
+          "each",
+          "image"
+        ],
+        "how": "A For each step; for pictures, one Image step with the list as items."
+      },
+      {
+        "need": "Repeat until something holds, or do independent work at once",
+        "steps": [
+          "loop",
+          "parallel"
+        ],
+        "how": "A Loop for repeats; Parallel for paths that don’t need each other."
+      },
+      {
+        "need": "Ask the person for a detail and carry on with the answer",
+        "steps": [
+          "ask",
+          "state"
+        ],
+        "how": "An Ask step; keep what later turns need in a State step with conversation scope."
+      },
+      {
+        "need": "Remember a person across conversations",
+        "steps": [
+          "memory",
+          "agent"
+        ],
+        "how": "Memory steps, or tools.memory on an Agent step."
+      },
+      {
+        "need": "Read one web page, or send data to an API or webhook",
+        "steps": [
+          "http"
+        ],
+        "how": "A Fetch URL step with the exact address. It doesn’t search the web."
+      },
+      {
+        "need": "Use another team’s method or another published agent",
+        "steps": [
+          "component",
+          "subagent",
+          "agent"
+        ],
+        "how": "A Component step for a method with a manifest; a Sub-agent step to always run another agent, or tools.agents on an Agent step to let its model decide."
+      },
+      {
+        "need": "Pictures, speech or recordings",
+        "steps": [
+          "image",
+          "speech",
+          "transcribe"
+        ],
+        "how": "Image to draw, Speech to read a reply aloud, Transcribe before the steps that use what was said."
+      }
+    ],
+    "apart": [
+      {
+        "steps": [
+          "guardrail",
+          "vetting"
+        ],
+        "difference": "A Guardrail decides whether text goes on and changes nothing; it suits what people send. VETTING makes a reply follow your rules by reviewing it and rewriting it until it passes; it suits what the AI says. A tutor for students often has both."
+      },
+      {
+        "steps": [
+          "condition",
+          "router"
+        ],
+        "difference": "A Branch reads a field that is already there, free and the same every time. A Router asks a model to sort the words, one model call."
+      },
+      {
+        "steps": [
+          "llm",
+          "agent"
+        ],
+        "difference": "An LLM makes one call with what it is given and can return named fields. An Agent decides which tools to call and how often, so it is slower, costs more, varies, and returns text only."
+      },
+      {
+        "steps": [
+          "knowledge",
+          "agent"
+        ],
+        "difference": "A Knowledge step searches once, for the query you give it. An Agent with knowledge searches, browses and reads as often as it decides."
+      },
+      {
+        "steps": [
+          "state",
+          "memory"
+        ],
+        "difference": "State keeps values for this run or this conversation. Memory keeps facts about a person across conversations."
+      },
+      {
+        "steps": [
+          "loop",
+          "each"
+        ],
+        "difference": "A Loop repeats by count or while a condition holds. For each goes through a list, one item at a time."
+      },
+      {
+        "steps": [
+          "subagent",
+          "agent"
+        ],
+        "difference": "A Sub-agent step always runs the other agent. An Agent step’s tools.agents lets its model decide whether to."
+      }
+    ]
+  }
 }

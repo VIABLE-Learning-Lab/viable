@@ -287,6 +287,8 @@ const FUNCTIONS = Object.freeze({
   plural: (n, one, many) => (Number(n) === 1 ? text(one) : many == null ? `${text(one)}s` : text(many)),
   capitalize: (s) => { const t = text(s); return t.charAt(0).toUpperCase() + t.slice(1); }
 });
+// The functions expressions can call, for validate's suggestions and the guides.
+export const FUNCTION_NAMES = Object.freeze(Object.keys(FUNCTIONS));
 
 function evalNode(node, scope) {
   switch (node.kind) {

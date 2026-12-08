@@ -284,8 +284,8 @@ export async function harnessMain(argv, host = {}) {
     return writeCases(drafted.cases, values.out);
   }
   if (command === 'validate') {
-    const { kind, errors } = (host.validateDocument ?? validateDocument)(doc, values.kind);
-    if (!errors.length) return console.log(`${file}: a valid ${kind} file.`);
+    const { kind, errors, suggestions = [] } = (host.validateDocument ?? validateDocument)(doc, values.kind);
+    if (!errors.length) return console.log(`${file}: a valid ${kind} file.${suggestions.length ? `\nSuggestions:\n${suggestions.map((tip) => `  ${tip}`).join('\n')}` : ''}`);
     console.error(`${file}: not a valid ${kind} file:\n${errors.map((error) => `  ${error}`).join('\n')}`);
     process.exitCode = 1;
     return;

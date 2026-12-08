@@ -645,6 +645,8 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
       const made = page.kind === 'activity' ? workspaceContext(page.workspace, state, page.sets, { ...versions, hintsOpened, lastCorrect }, page.open, teaching, section, at, page.opening) : null;
       // A turn the AI writes first says so, with what to do at that moment; a brief that reads the moment puts the same in its place.
       const context_ = first ? { ...made, speaks_first: first, teaching_view: [made?.teaching_view, speakUpNote(first, teaching)].filter(Boolean).join('\n\n') } : made;
+      // The knowledge base the course names (a ref of its package), for a step that searches the one each run names.
+      const knowledge = page.kind === 'activity' ? page.doc?.course?.knowledge_base_ref ?? null : null;
       const signals = first ? { source: 'ai_first', moment: first } : sanitizeSignals(page.level !== 'minimal' ? body?.signals : { source: body?.signals?.source });
       const previous = learner && page.level !== 'minimal' && body?.after && typeof body.after === 'object' ? noteAfter(page, owner, body.after) : null;
       const opened = openedNow(page.workspace, state, page.level);
@@ -679,7 +681,7 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
           }
           const content = attached.length || (spoken && stepHears) ? [...(said ? [{ type: 'text', text: said }] : []), ...attached, ...(spoken && stepHears ? [{ type: 'file', file: { filename: spoken.filename, mime_type: spoken.type, file_data: spoken.data } }] : [])] : undefined;
           const note = attached.length ? `[Attached: ${attached.map((part) => part.file?.filename || 'a picture').join(', ')}]` : null;
-          ({ result, conversationId } = await ctx.runInConversation(page.agent, { text: said, content, note, stopWhenSilent: Boolean(spoken), save, briefing: page.kind === 'activity' ? teaching : null, event: first, section, history: [], context: where ? { ...context_, page: where } : context_, openPages: page.kind !== 'activity' && settings.links_in_place === true ? site : null, teaching: page.kind === 'activity' ? false : teaching || false, silent: !can.speech, user, mode: 'server', conversationId: earlier?.id ?? null }, trace ? watchHooks(trace, hooks) : hooks, store));
+          ({ result, conversationId } = await ctx.runInConversation(page.agent, { text: said, content, note, stopWhenSilent: Boolean(spoken), save, briefing: page.kind === 'activity' ? teaching : null, event: first, section, history: [], context: where || knowledge ? { ...context_, ...(where ? { page: where } : {}), ...(knowledge ? { knowledge_base: knowledge } : {}) } : context_, openPages: page.kind !== 'activity' && settings.links_in_place === true ? site : null, teaching: page.kind === 'activity' ? false : teaching || false, silent: !can.speech, user, mode: 'server', conversationId: earlier?.id ?? null }, trace ? watchHooks(trace, hooks) : hooks, store));
         } catch (error) {
           ctx.log({ at: new Date().toISOString(), request_id: context.requestId, page: page.slug, run_id: null, code: error?.code || 'agent_run_failed', duration_ms: now() - begun });
           trace?.({ kind: 'failed', message: String(error?.message || error) });

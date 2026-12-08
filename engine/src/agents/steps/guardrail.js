@@ -5,13 +5,14 @@ export default {
   version: 1,
   label: 'Guardrail',
   category: 'safety',
-  summary: 'Check text for personal data, jailbreaks, harmful content, off-topic requests or your own policy.',
-  use: 'pii is pattern matching with no model (emails, phone, payment card and US SSN numbers); jailbreak, moderation, off_topic and custom share one model call. Exits pass and fail. For public or student-facing input, or to screen a reply before it is sent. A model judgment, not a guarantee; for rules a reply must follow, VETTING revises instead of only failing.',
+  summary: 'Check text once and go to pass or fail: personal data, jailbreaks, harmful content, off-topic requests or your own policy.',
+  use: 'Decides whether text may go on and rewrites nothing: on fail, the steps you connect say what happens. For what people send to a public or student-facing chat, and to stop a reply outright (one with personal data, say). pii is pattern matching with no model (emails, phone, payment card and US SSN numbers); jailbreak, moderation, off_topic and custom share one model call. Exits pass and fail. A model judgment, not a guarantee. For rules a reply must follow (no answers given away, only what the sources say), use VETTING, which reviews the reply and rewrites it until it passes.',
   guide: [
     'Personal data needs no model: emails, phone numbers, payment card and US Social Security numbers. {{stepId.redacted_text}} masks them.',
     'Allowed topic is read only by the Off topic check, and Custom policy only by the Custom policy check. To judge follow-up questions in context, turn on earlier turns.',
     'The other checks share one model call. Connect pass and fail to reply safely or carry on; {{stepId.flagged}} gives each finding and its reason.',
-    'A guardrail is a model judgment, not a guarantee. Put one before your main model to screen input, or after it to screen output.'
+    'A guardrail is a model judgment, not a guarantee. Put one before your main model to screen what learners send, or after it to stop a reply outright.',
+    'Guardrail or VETTING? A guardrail decides whether text goes on and changes nothing, so it suits what people send. VETTING makes a reply follow your rules by reviewing it and rewriting it until it passes, so it suits what the AI says. A tutor for students often has both: a guardrail on the message, VETTING on the reply.'
   ],
   keywords: 'safety moderation pii personal data jailbreak prompt injection policy filter check off topic',
   calls_model: 'some',

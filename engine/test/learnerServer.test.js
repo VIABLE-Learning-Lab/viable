@@ -548,6 +548,34 @@ test('an agent’s package with no course: its chat page, no course home, and it
   assert.equal((await call('/course/library-help')).status, 404);
 });
 
+test('an activity’s turn searches the knowledge base its course names, and only that one', async () => {
+  const files = { 'https://files.example/pre.md': 'Prerequisite check: loops and lists.', 'https://files.example/grad.md': 'Graduate seminar: concurrency.' };
+  const tutor = { entry: 's', nodes: [{ id: 's', type: 'knowledge', config: { knowledge_base_refs: ['{{context.knowledge_base}}'] }, next: 'write' }, { id: 'write', type: 'llm', config: { model: 'm', system: 'Sources: {{s.context}}' }, next: 'o' }, { id: 'o', type: 'output', config: { text: '{{write.content}}' } }] };
+  const doc = (named) => ({
+    format: 'viable.course-package', version: 1, title: 'Python',
+    files: [{ ref: 'pre', name: 'pre.md', url: 'https://files.example/pre.md' }, { ref: 'grad', name: 'grad.md', url: 'https://files.example/grad.md' }],
+    knowledge_bases: [{ ref: 'intro', name: 'Intro Python', file_refs: ['pre'] }, { ref: 'seminar', name: 'Graduate Python', file_refs: ['grad'] }],
+    agents: [{ ref: 'tutor', name: 'Tutor', graph: tutor }],
+    course: { title: 'Python', identify: 'browser', ...(named ? { knowledge_base_ref: named } : {}), activities: [{ title: 'Ask', agent_ref: 'tutor' }] }
+  });
+  // The files by their addresses, and the model.
+  const serve = (named) => {
+    const asked = [];
+    const fetch = async (url, init) => (files[url] ? new Response(files[url]) : (asked.push(JSON.parse(init.body)), reply('Start with loops.')));
+    return { ...server([{ doc: doc(named), dir: '/nowhere', file: 'p.json', name: 'p.json' }], { fetch }), asked };
+  };
+  const named = serve('intro');
+  await named.post('/course/python/home', { visitor: VISITOR });
+  assert.equal((await named.post('/course/python/ask/messages', { visitor: VISITOR, message: 'Do I need loops or concurrency?' })).status, 200);
+  const system = named.asked.at(-1).messages[0].content;
+  assert.match(system, /loops and lists/);
+  assert.doesNotMatch(system, /concurrency/, 'never the other course’s');
+  const unnamed = serve(null);
+  await unnamed.post('/course/python/home', { visitor: VISITOR });
+  await unnamed.post('/course/python/ask/messages', { visitor: VISITOR, message: 'Do I need loops or concurrency?' });
+  assert.equal(unnamed.asked.length, 0, 'a course that names none stops at the step, searching nothing');
+});
+
 test('the teacher’s page reads a chat page’s records too, and offers a choice when there is more than one', async () => {
   const both = server([chatFile(), courseFile()], { options: { token: 't' } });
   const auth = { headers: { authorization: 'Bearer t', accept: 'text/html' } };

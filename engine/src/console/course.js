@@ -438,6 +438,9 @@ ${Object.entries(THEMES).map(([id, theme]) => `.look-${id}{background:${theme.li
 .swatch input:checked+.swatch-dot{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink-blue)}
 ${COURSE_COLORS.map(([hex], index) => `.swatch-${index}{background-color:${hex}}`).join('')}`;
 
+// Whether an agent of the course searches the knowledge base each run names: only then does the course name one.
+const searchesPerRun = (doc) => (doc.agents || []).some((agent) => (agent.graph?.nodes || []).some((node) => [...(node.config?.knowledge_base_refs || []), ...(node.config?.tools?.knowledge_base_refs || [])].some((ref) => String(ref).includes('{{'))));
+
 async function settingsBody({ library, classes, origin, addresses, tabs }, match) {
   const entry = await courseAt(library, match[1]);
   const { doc, meta, code } = entry;
@@ -467,6 +470,10 @@ ${oneOf('data_level', 'What is kept of what learners do', course.data_level || '
     { value: 'detailed', label: 'In detail', hint: 'Also each step in their writing and reading.' }
   ])}
 ${text('learner_daily_messages', 'Messages to the AI per learner, per day', course.learner_daily_messages ?? '', { type: 'number', min: 0, max: 1000, hint: 'Empty for no limit of its own.' })}
+${searchesPerRun(doc) && doc.knowledge_bases?.length ? oneOf('knowledge_base_ref', 'Knowledge base the course’s AI searches', course.knowledge_base_ref || '', [
+    { value: '', label: 'None', hint: 'Its steps that search the knowledge base each run names stop at every turn.' },
+    ...doc.knowledge_bases.map((kb) => ({ value: kb.ref, label: kb.name || kb.ref, hint: kb.description || '' }))
+  ], { hint: 'An agent of this course searches the knowledge base each run names. In this course’s activities, it is this one, and no other.' }) : ''}
 <div class="actions"><button class="v-btn is-primary" type="submit"${locked ? ' disabled' : ''}>Save</button></div>${say()}
 </form>
 <section class="block" aria-labelledby="file-title" data-say-box>
@@ -554,6 +561,11 @@ export const coursePages = [
           if (body.appearance) doc.course.appearance = { ...doc.course.appearance, theme: Object.hasOwn(THEMES, body.appearance.theme || '') ? body.appearance.theme : null, color: /^#[0-9a-f]{6}$/i.test(String(body.appearance.color || '')) ? body.appearance.color : null };
           if (['minimal', 'process', 'detailed'].includes(body.data_level)) doc.course.data_level = body.data_level;
           doc.course.learner_daily_messages = Number.isInteger(body.learner_daily_messages) && body.learner_daily_messages > 0 ? Math.min(body.learner_daily_messages, 1000) : null;
+          if (Object.hasOwn(body, 'knowledge_base_ref')) {
+            const ref = body.knowledge_base_ref ? String(body.knowledge_base_ref) : null;
+            if (ref && !(doc.knowledge_bases || []).some((kb) => kb.ref === ref)) throw refused('That knowledge base isn’t in this course.');
+            doc.course.knowledge_base_ref = ref;
+          }
         }, 'Settings');
         return { said: 'Saved. Learners see this on their next visit.' };
       }],

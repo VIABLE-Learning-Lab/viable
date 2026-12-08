@@ -434,7 +434,10 @@ Each page says what it does as it goes; what follows is what it won't tell you.
 
 **Where things live.** An agent or a knowledge base lives in a package, since a package's parts name each other by ref. A
 course's stay in its package and travel with its file; anything else is on its own, in a package with no course. An agent
-searches only the knowledge bases beside it. A new agent can be made beside a knowledge base or in a course.
+searches only the knowledge bases beside it. A new agent can be made beside a knowledge base or in a course. An agent
+whose Knowledge step searches the knowledge base each run names (`{{context.knowledge_base}}`, as one built on VIABLE to
+serve many courses may be) searches, in a course's activities, the one the course names in its Settings
+(`course.knowledge_base_ref`); with none named, its turns stop at that step.
 
 **Agents.** The form makes a simple graph: an agent or LLM step with its instructions, a Knowledge step when it searches
 something, and a VETTING step with those instructions as its guideline when a second model checks it. Its steps name the model

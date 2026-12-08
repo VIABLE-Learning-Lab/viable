@@ -426,6 +426,13 @@
         "keep_recordings": {
           "type": "boolean"
         },
+        "knowledge_base_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The ref of one of the package's knowledge_bases that the course names for its activities' AI. An activity's turn sends it as context.knowledge_base, which a step searching the knowledge base each run names ({{context.knowledge_base}}) reads."
+        },
         "learner_daily_messages": {
           "type": [
             "integer",

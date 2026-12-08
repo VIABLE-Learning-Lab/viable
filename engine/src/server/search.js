@@ -328,7 +328,7 @@ export function searchPackage(pkg, { dir = null, fetch = globalThis.fetch, zip =
         if (!holder.has(ref)) holder.set(ref, kb);
       }
     }
-    const byFile = await Promise.all([...holder].map(async ([ref, kb]) => (await passagesOf(ref, kb)).map((item) => ({ ...item, knowledge_base_id: kb.ref }))));
+    const byFile = await Promise.all([...holder].map(async ([ref, kb]) => (await passagesOf(ref, kb)).map((item) => ({ ...item, knowledge_base_id: kb.ref, knowledge_base_name: kb.name || kb.ref }))));
     const passages = byFile.flat();
     const terms = searchTerms(query);
     const sense = byMeaning && String(query).trim() ? await byMeaning(byFile, query) : null;

@@ -1059,9 +1059,10 @@ const HANDLERS = {
       throw new AgentRunError('Knowledge search is not available in this context.', { status: 422, code: 'knowledge_unavailable' });
     }
     const query = String(renderTemplate(cfg.query ?? '{{input}}', ctx.scope()) ?? '').slice(0, 2000);
-    step.input = { query };
+    const knowledgeBases = knowledgeBaseIds(cfg.knowledge_bases, ctx.scope());
+    step.input = { query, knowledge_bases: knowledgeBases };
     const results = await services.searchKnowledge({
-      knowledgeBaseIds: cfg.knowledge_bases,
+      knowledgeBaseIds: knowledgeBases,
       query,
       topK: clampInt(cfg.top_k, 1, 20, 5),
       minScore: Number(cfg.min_score) || 0
@@ -1344,7 +1345,13 @@ const HANDLERS = {
     const cfg = node.config || {};
     // A tool the builder drew keeps its name over open_page, the one built-in tool name not reserved for the step.
     const drawn = drawnTools(node, ctx);
-    const tools = allowedByTeacher([...buildAgentTools(cfg.tools || {}, services, ctx).filter((tool) => !drawn.some((own) => own.name === tool.name)), ...drawn], ctx.scope());
+    const own = cfg.tools?.knowledge_bases?.length ? { ...cfg.tools, knowledge_bases: knowledgeBaseIds(cfg.tools.knowledge_bases, ctx.scope()) } : cfg.tools || {};
+    // With several knowledge bases the model may search one of them by name; a host that can't name
+    // them (a package's refs are names already) offers their IDs.
+    const bases = own.knowledge_bases?.length > 1 && services.searchKnowledge
+      ? (typeof services.describeKnowledgeBases === 'function' ? await services.describeKnowledgeBases(own.knowledge_bases) : own.knowledge_bases.map((id) => ({ id, name: id })))
+      : null;
+    const tools = allowedByTeacher([...buildAgentTools(own, services, ctx, bases).filter((tool) => !drawn.some((item) => item.name === tool.name)), ...drawn], ctx.scope());
     // An upper limit on tool calls, not a target: the model answers when it has enough.
     const maxTools = clampInt(cfg.max_turns, 1, MAX_AGENT_TOOL_CALLS, 5);
     // gpt-oss models call tools only through native function calling: asked for JSON, they stop
@@ -2038,9 +2045,32 @@ function searchResultsText({ query, results }) {
   const each = Math.max(1200, Math.min(4000, Math.floor(SEARCH_RESULT_CHARS / results.length)));
   const passages = results.map((item) => {
     const text = String(item.text || '').trim();
-    return `[${item.index}] ${item.title || 'Untitled'}${item.heading ? ` › ${String(item.heading).split(' › ').slice(-2).join(' › ')}` : ''} (document ${item.document_id})\n${text.length > each ? `${text.slice(0, each)}… [read_document for the rest]` : text}`;
+    return `[${item.index}] ${item.title || 'Untitled'}${item.heading ? ` › ${String(item.heading).split(' › ').slice(-2).join(' › ')}` : ''} (document ${item.document_id})${fromBase(item, results)}\n${text.length > each ? `${text.slice(0, each)}… [read_document for the rest]` : text}`;
   });
   return `Passages for "${query}" (cite as [n]; excerpts of their documents):\n\n${passages.join('\n\n')}`;
+}
+
+// Passages from several knowledge bases are ranked together, so each says which one it came from
+// (two courses can hold an assignment of the same name). One knowledge base needs no label.
+function fromBase(item, results) {
+  const name = item.knowledge_base_name;
+  return name && new Set(results.map((other) => other.knowledge_base_id)).size > 1 ? `, from the knowledge base "${name}"` : '';
+}
+
+// The knowledge bases a step searches: fixed IDs, and templates such as {{context.knowledge_base}}
+// worked out for this run (to one ID or a list). A template that comes out empty stops the step;
+// it never falls back to other knowledge bases. Whose they may be is the host's to check.
+export function knowledgeBaseIds(list, scope) {
+  const ids = [];
+  for (const entry of Array.isArray(list) ? list : []) {
+    const value = typeof entry === 'string' && entry.includes('{{') ? renderValue(entry, scope) : entry;
+    const found = (Array.isArray(value) ? value : [value]).map((id) => (typeof id === 'string' ? id.trim() : '')).filter(Boolean);
+    if (!found.length) throw new AgentRunError(`No knowledge base to search: ${entry} is empty in this run. Send the knowledge base’s ID with the run, such as in its reference data (context).`, { status: 422, code: 'knowledge_base_missing' });
+    ids.push(...found);
+  }
+  const unique = [...new Set(ids)];
+  if (unique.length > 5) throw new AgentRunError(`A step searches at most 5 knowledge bases, and this run named ${unique.length}.`, { status: 422, code: 'too_many_knowledge_bases' });
+  return unique;
 }
 
 function formatKnowledgeResults(query, results = [], registry = null) {
@@ -2055,7 +2085,7 @@ function formatKnowledgeResults(query, results = [], registry = null) {
     results: items,
     count: items.length,
     // Ready to paste into an instruction: numbered passages with their sources.
-    context: items.map((item) => `[${item.index}] ${item.title || 'Untitled'}${item.url ? ` (${item.url})` : ''}\n${item.text}`).join('\n\n'),
+    context: items.map((item) => `[${item.index}] ${item.title || 'Untitled'}${item.url ? ` (${item.url})` : ''}${fromBase(item, items)}\n${item.text}`).join('\n\n'),
     citations: items.map((item) => citationOf(item))
   };
 }
@@ -2104,13 +2134,22 @@ function allowedByTeacher(tools, scope) {
   return tools.filter((tool) => !off.includes(tool.name) && !off.includes(TOOL_KINDS[tool.name]));
 }
 
-function buildAgentTools(cfg, services, ctx) {
+function buildAgentTools(cfg, services, ctx, bases = null) {
   const tools = [];
   if (Array.isArray(cfg.knowledge_bases) && cfg.knowledge_bases.length && services.searchKnowledge) {
+    const names = bases ? bases.map((kb) => `"${kb.name}"`).join(', ') : '';
+    const pick = (wanted) => {
+      const key = String(wanted || '').trim().toLowerCase();
+      return key ? bases?.find((kb) => kb.name.toLowerCase() === key || kb.id.toLowerCase() === key) || false : null;
+    };
     tools.push({
-      name: 'search_knowledge', parameters: { query: 'string' },
-      description: 'Search the attached knowledge bases. Returns numbered passages with sources; cite them as [n]. Readers are shown the cited sources, so do not list them yourself.',
-      run: async ({ query }) => searchResultsText(formatKnowledgeResults(String(query || ''), await services.searchKnowledge({ knowledgeBaseIds: cfg.knowledge_bases, query: String(query || '').slice(0, 2000), topK: 6 }), ctx.sources))
+      name: 'search_knowledge', parameters: { query: 'string', ...(bases ? { knowledge_base: `optional: one of ${names}, to search only it` } : {}) },
+      description: `Search the attached knowledge bases. Returns numbered passages with sources; cite them as [n]. Readers are shown the cited sources, so do not list them yourself.${bases ? ` They are ${names}. All are searched together unless knowledge_base names one, and each passage says which it is from: keep material from different ones apart.` : ''}`,
+      run: async ({ query, knowledge_base: wanted }) => {
+        const chosen = pick(wanted);
+        if (chosen === false) return `No attached knowledge base is called "${wanted}". They are ${names}.`;
+        return searchResultsText(formatKnowledgeResults(String(query || ''), await services.searchKnowledge({ knowledgeBaseIds: chosen ? [chosen.id] : cfg.knowledge_bases, query: String(query || '').slice(0, 2000), topK: 6 }), ctx.sources));
+      }
     });
     // Agentic retrieval: look at the table of contents, then read whole sections.
     if (services.browseKnowledge && services.readKnowledge) {
