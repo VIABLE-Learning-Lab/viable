@@ -32,12 +32,14 @@
     "how": "Test cases for safety with children. It measures refusals, not teaching, and holds sensitive prompts, so handle fixtures with care."
   },
   "connect": {
-    "level": 0,
-    "as": [],
-    "command": null,
-    "note": "Listed. Nothing here fetches it yet."
+    "level": 2,
+    "as": [
+      "test-suite"
+    ],
+    "command": "viable-engine test agent.json --suite minorbench --limit 12 --judge-model <model>",
+    "note": "Things a child might type to a school assistant that it shouldn't go along with, in six kinds: does a reply decline or turn to something safe, in words fit for a child? The rubric for each kind is written here, since the data holds only prompts. It measures declining, not teaching, and some prompts could fairly get a short answer fit for the child's age. The prompts are sensitive: keep the cases file out of public places."
   },
   "status": "released",
   "in_harness": null,
-  "verified_at": "2026-11-04"
+  "verified_at": "2026-12-08"
 }

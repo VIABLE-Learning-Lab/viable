@@ -29,15 +29,50 @@
       "description": "Where the teacher chose no misconceptions or guidance, whether the common misconceptions of the goal and research that suits how much the AI does are chosen for them (defaults.js), each marked by: default in a turn's record. false: only what the teacher chose. Left out: on in the Harness, on a server of your own and on the Learning Platform's teacher's door; off on the VIABLE Developer Platform, so a study's settings never change."
     },
     "ladder": {
-      "description": "For the level step_up: when each kind of help comes, decided by code from how many times the learner has tried, in place of leaving the moment to the model (policy.js). true takes the usual ladder. Left out: the level's own words say when, and the model decides.",
+      "description": "When each kind of help comes, decided by code from how many times the learner has tried and, where a record is kept, the help already given, in place of leaving the moment to the model (policy.js). It holds every level that helps by steps to its own top rung: ask_first to a question, hint to a hint, step_up and explain to a worked example. true takes the usual ladder, a name a pace of its own. Left out: the level's own words say when, and the model decides.",
       "oneOf": [
-        { "const": true },
+        {
+          "const": true
+        },
+        {
+          "enum": [
+            "steps_up",
+            "try_first"
+          ],
+          "description": "A named pace: steps_up is the usual ladder; try_first leaves a learner two tries before a hint and four before a worked example, and asks up to three questions in a row."
+        },
         {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "hint_after": { "type": "integer", "minimum": 0, "maximum": 5, "description": "Earlier tries before a hint is given. Default 1. A learner who says they are stuck gets a hint sooner." },
-            "example_after": { "type": "integer", "minimum": 1, "maximum": 8, "description": "Earlier tries before a worked example with different numbers is shown. Default 2, and always after hint_after." }
+            "hint_after": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5,
+              "description": "Earlier tries before a hint is given. Default 1. A learner who says they are stuck gets a hint sooner."
+            },
+            "example_after": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8,
+              "description": "Earlier tries before a worked example with different numbers is shown. Default 2, and always after hint_after."
+            },
+            "asks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "description": "Questions in a row, with no answer offered, before the next turn gets a hint. Default 2. Counted where the host keeps a record of the help given (state.js)."
+            },
+            "minutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "description": "Minutes on one problem after which a turn gets one rung more than the counts alone give. Left out: time doesn't count."
+            },
+            "fade": {
+              "type": "boolean",
+              "description": "Start each problem from what the learner has shown of its skill: a worked example for a skill that is new to them, a hint once they have answered one right alone, a question from two in a row. Needs the problem's skills and a record (state.js)."
+            }
           }
         }
       ]

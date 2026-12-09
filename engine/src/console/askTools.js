@@ -174,7 +174,9 @@ const QUESTIONS = {
       right: { type: 'array', items: { type: 'string' }, description: 'single, multiple: the right ones, word for word.' },
       accept: { type: 'array', items: { type: 'string' }, description: 'fill, short: answers to accept.' },
       hints: { type: 'array', items: { type: 'string' }, description: 'Up to 5, from a nudge to a bigger hint. Never the answer.' },
-      explanation: string('Why it is right, shown after.')
+      explanation: string('Why it is right, shown after.'),
+      steps: { type: 'array', items: { type: 'object', properties: { does: string('What to do in this step, without what it comes to.'), gives: string('What the step comes to: a number or a few words.') } }, description: 'fill, short: the worked solution in order, up to 8 steps, for the AI beside the question. Learners never see it.' },
+      wrong: { type: 'array', items: { type: 'object', properties: { answer: string('A wrong answer learners commonly give.'), shows: string('What giving it shows about their thinking.') } }, description: 'Up to 8, for the AI beside the question. Only where you know the error behind the answer.' }
     }
   }
 };
@@ -276,6 +278,9 @@ function questionItem(question, id) {
   const item = { id, type, prompt: clean(question?.prompt, 4000), hints: (question?.hints || []).slice(0, 5).map((hint) => clean(hint, 500)).filter(Boolean) };
   const explanation = clean(question?.explanation, 2000);
   if (explanation) item.explanation = explanation;
+  // The worked solution and the wrong answers it commonly gets, for the AI beside the question (normalizeItems keeps them within limits).
+  if (Array.isArray(question?.steps) && question.steps.length) item.steps = question.steps;
+  if (Array.isArray(question?.wrong) && question.wrong.length) item.wrong = question.wrong;
   if (type === 'single' || type === 'multiple') {
     const choices = (question.choices || []).map((text) => clean(text, 500)).filter(Boolean);
     const right = (question.right || []).map((text) => clean(text, 500));
@@ -419,19 +424,20 @@ const CHANGE_FIELDS = {
   title: ACTIVITY_TITLE, summary: SUMMARY, minutes: { type: 'integer', description: 'About how long it takes.' }, unit: string('Which unit it belongs to, by its title. Empty for none.'),
   ...TEACHING,
   prompt: string('For writing: what to write.'), rubric: { type: 'array', items: { type: 'string' }, description: 'For writing: what makes it good, one point each, as “name: what it means”.' }, min_words: { type: 'integer' }, max_words: { type: 'integer' }, lock_on_submit: { type: 'boolean', description: 'For writing: handed in once, with no changes afterwards.' },
-  feedback: { enum: ['each', 'end', 'none'], description: 'For questions: when they find out: after each answer, once all are answered, or never (a test).' }, tries: { type: 'integer', description: 'For questions: tries per question. 0 for as many as they like.' }, hints: { type: 'boolean', description: 'For questions: whether they can see the hints.' },
+  feedback: { enum: ['each', 'end', 'none'], description: 'For questions: when they find out: after each answer, once all are answered, or never (a test).' }, tries: { type: 'integer', description: 'For questions: tries per question. 0 for as many as they like.' }, hints: { type: 'boolean', description: 'For questions: whether they can see the hints.' }, next: { enum: ['order', 'chosen'], description: 'For questions marked after each answer: where Next leads. order: the teacher’s order. chosen: for each learner, what their answers show they need most, with a line telling them why.' },
   url: string('For a web page: its https address.'), ai: string('Which AI is beside them, by its name from read_activity, or none for no AI.'), done_when: { enum: ['auto', 'self', 'opened'], description: 'When it counts as done: when its work is finished, when they say so, or when they open it.' },
   material: string('A PDF the teacher added, by its id, to be the reading in this activity.'),
   steps: STEPS, ...OPENING, design: DESIGN,
   goals: { type: 'array', items: { type: 'string' }, description: 'The course’s goals it works toward, each by ref, number or words: the whole list.' },
   check: { type: 'boolean', description: 'true: a check, where learners show what they can do for its goals. false: an activity to learn in.' }
 };
-const CHANGE_WORDS = { goals: 'Goals it works toward', check: 'A check', title: 'Title', summary: 'The line about it', minutes: 'Minutes', unit: 'Unit', role: 'Who the AI is here', goal: 'Goal', help: 'How far the AI may go', says: 'What the AI says first', watch_for: 'What you want to hear about', prompt: 'What to write', rubric: 'What makes it good', min_words: 'At least (words)', max_words: 'At most (words)', lock_on_submit: 'Handed in once', feedback: 'When they find out', tries: 'Tries per question', hints: 'They can see the hints', url: 'Its address', ai: 'Which AI', done_when: 'When it counts as done', material: 'The reading', starters: 'What learners can tap to say', speaks_up: 'When the AI writes first', reviewer_reads: 'What its reviewer reads', design: 'Built on' };
+const CHANGE_WORDS = { next: 'Which question comes next', goals: 'Goals it works toward', check: 'A check', title: 'Title', summary: 'The line about it', minutes: 'Minutes', unit: 'Unit', role: 'Who the AI is here', goal: 'Goal', help: 'How far the AI may go', says: 'What the AI says first', watch_for: 'What you want to hear about', prompt: 'What to write', rubric: 'What makes it good', min_words: 'At least (words)', max_words: 'At most (words)', lock_on_submit: 'Handed in once', feedback: 'When they find out', tries: 'Tries per question', hints: 'They can see the hints', url: 'Its address', ai: 'Which AI', done_when: 'When it counts as done', material: 'The reading', starters: 'What learners can tap to say', speaks_up: 'When the AI writes first', reviewer_reads: 'What its reviewer reads', design: 'Built on' };
 // A change on a button, in the words a teacher reads it in: never a stored value such as ask_first, end or true.
 const MOMENT_WORDS = { quiet_minutes: (n) => `after ${n} quiet minutes`, alone_minutes: (n) => `after ${n} minutes working alone`, wrong_after: (n) => `after ${n} wrong answer${n === 1 ? '' : 's'}`, right_every: (n) => `every ${n} right answer${n === 1 ? '' : 's'}`, writing_words: (n) => `about every ${n} new words`, handed_in: (on) => (on ? 'when they hand in writing' : '') };
 const VALUE_WORDS = {
   help: (value) => HELP_NAMES[value] || value,
   feedback: (value) => ({ each: 'After each answer', end: 'Once all are answered', none: 'Not here' })[value] || value,
+  next: (value) => ({ order: 'In your order', chosen: 'Chosen for each learner' })[value] || value,
   done_when: (value) => ({ auto: 'When its work is finished', self: 'When they say so', opened: 'When they open it' })[value] || value,
   tries: (value) => (Number(value) > 0 ? String(value) : 'As many as they like'),
   reviewer_reads: (value) => ({ reply: 'Only the AI’s reply', message: 'The AI’s reply and the learner’s message' })[value] || value,
@@ -465,6 +471,8 @@ function changeActivity(doc, activity, args, reading = null, readings = new Map(
   if (args.feedback !== undefined) { if (!['each', 'end', 'none'].includes(args.feedback)) throw refused('That isn’t a time they can find out.'); needs('questions', 'questions').feedback = args.feedback; }
   if (args.tries !== undefined) needs('questions', 'questions').tries = Number.isInteger(args.tries) ? Math.min(10, Math.max(0, args.tries)) : 3;
   if (args.hints !== undefined) needs('questions', 'questions').hints = args.hints === true;
+  // Chosen only where answers are marked as they go: a test gives everyone its questions in one order.
+  if (args.next !== undefined || args.feedback !== undefined) { const panel = needs('questions', 'questions'); if ((args.next ?? panel.next) === 'chosen' && (panel.feedback ?? 'each') === 'each') panel.next = 'chosen'; else delete panel.next; }
   if (args.url !== undefined) { if (!/^https:\/\//i.test(String(args.url))) throw refused('A web page needs its whole https address.'); needs('embed', 'web page').url = clean(args.url, 2000); }
   if (args.ai !== undefined) {
     const wanted = clean(args.ai, 120).toLowerCase();
@@ -879,7 +887,7 @@ export const ASK_TOOLS = [
       const { activity } = activityIn(doc, args.activity);
       const [releases, sections] = await Promise.all([here.classes.releases(code), here.classes.sections(code)]);
       const panels = (activity.workspace?.panels || []).map((panel) => {
-        if (panel.type === 'questions') { const set = doc.question_sets?.find((item) => item.ref === panel.set_ref); return { type: 'questions', feedback: panel.feedback ?? 'each', tries: panel.tries ?? 3, hints: panel.hints !== false, questions: (set?.items || []).map(({ id, type, prompt, choices, answer, hints, explanation }) => ({ id, type, prompt, ...(choices ? { choices: choices.map((choice) => choice.text), right: (answer?.choice ? [answer.choice] : answer?.choices || []).map((right) => choices.find((choice) => choice.id === right)?.text) } : {}), ...(answer?.accept ? { accept: answer.accept } : {}), hints, explanation })) }; }
+        if (panel.type === 'questions') { const set = doc.question_sets?.find((item) => item.ref === panel.set_ref); return { type: 'questions', feedback: panel.feedback ?? 'each', tries: panel.tries ?? 3, hints: panel.hints !== false, next: panel.next ?? 'order', questions: (set?.items || []).map(({ id, type, prompt, choices, answer, hints, explanation }) => ({ id, type, prompt, ...(choices ? { choices: choices.map((choice) => choice.text), right: (answer?.choice ? [answer.choice] : answer?.choices || []).map((right) => choices.find((choice) => choice.id === right)?.text) } : {}), ...(answer?.accept ? { accept: answer.accept } : {}), hints, explanation })) }; }
         if (panel.type === 'writing') return { type: 'writing', prompt: panel.prompt, rubric: panel.rubric, min_words: panel.min_words ?? null, max_words: panel.max_words ?? null, lock_on_submit: panel.lock_on_submit === true };
         if (panel.type === 'embed') return { type: 'embed', url: panel.url };
         if (panel.type === 'page') return { type: 'page', text: panel.text };

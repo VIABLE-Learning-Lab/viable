@@ -20,11 +20,13 @@ const addUsage = (a, b = {}) => ({ prompt: a.prompt + (b.prompt || 0), completio
  * them a rewrite and the reviewer hold to the turn, not only to the activity. baseUrl, apiKey and fetch say where model
  * calls go, or services.callChatModel makes them. Returns what checkOutcome gives, with code_checks: which checks code
  * failed a reply on, if any. codeChecks: false leaves every reply to the reviewer, as it was before code checked any.
+ * example: the problem code chose for this turn's worked example, where it chose one: a draft that doesn't work it is rewritten.
+ * nextStep: { gives }, what the learner's next step comes to in the problem's worked solution (task.js): a question or a hint that says it fails.
  * below: { act, note } for the rung under this turn's act (policy.js actBelow). When every rewrite of the turn's own act
  * has failed, the reply model writes once more for that rung and it is reviewed against that rung; a pass is sent, with
  * stepped_down naming the act it was written for. Only with rewrite above 0, since it is one more reply written.
  */
-export async function checkReply({ teaching = null, section = null, act = null, note = null, below = null, codeChecks = true, baseUrl, apiKey, fetch, services = {}, hooks = {}, ...check } = {}) {
+export async function checkReply({ teaching = null, section = null, act = null, example = null, nextStep = null, note = null, below = null, codeChecks = true, baseUrl, apiKey, fetch, services = {}, hooks = {}, ...check } = {}) {
   const { graph, input, history, context } = checkPlan(check);
   const step = graph.nodes.find((node) => node.type === 'vetting');
   const cfg = step.config;
@@ -67,7 +69,7 @@ export async function checkReply({ teaching = null, section = null, act = null, 
     if (!codeChecks) return null;
     drafts += 1;
     // A soft check (one question where one is asked for) is worth a rewrite, and no reason to hold back the last draft.
-    const found = replyChecks({ reply, act: which, question: context.question, answer: context.answer_key, reached: Boolean(reached?.items?.length) }).filter((item) => !item.passed);
+    const found = replyChecks({ reply, act: which, question: context.question, answer: context.answer_key, reached: Boolean(reached?.items?.length), example: which === act ? example : null, step: nextStep }).filter((item) => !item.passed);
     if (found.length) failedByCode.push(...found.map((item) => item.id));
     const failed = found.filter((item) => !(item.soft && drafts >= last));
     return failed.length ? { passed: false, verificationOutput: `FAIL (checked by code): ${failed.map((item) => item.tell).join(' ')}`, reason: failed.map((item) => item.tell).join(' ') } : null;

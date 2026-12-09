@@ -10,6 +10,8 @@ import { withDefaults } from './defaults.js';
 import { checkReply } from './check.js';
 import { allowedTools } from './harness.js';
 import { openAICompatible } from './models.js';
+import { reviewProblems } from './policy.js';
+import { learnerState } from './state.js';
 import { suggestChanges } from './suggest.js';
 import { teachingContext, teachingSettings } from './teaching.js';
 import { findMisconceptions } from './utils/misconceptions.js';
@@ -31,6 +33,8 @@ const NO_TOKENS = { prompt: 0, completion: 0, total: 0 };
 const UNNAMED = '_';
 // shortcut: the teacher's page reads the newest 500 runs and records, one read each; keep a summary per activity if a class outgrows that.
 const PAGE_DOCS = 500;
+// A learner's latest turns in an activity, which their state is counted from before each reply.
+const STATE_DOCS = 60;
 
 const failure = (status, code, message) => Object.assign(new Error(message), { status, code });
 const typeOf = (status) => (status === 401 ? 'authentication_error' : status >= 500 ? 'upstream_error' : 'invalid_request_error');
@@ -47,12 +51,16 @@ function basicPassword(request) {
   try { return encoded ? atob(encoded).split(':').slice(1).join(':') : null; } catch { return null; }
 }
 
-/** An activity's settings: a teaching settings file, or { teaching, title, fallback, guideline, reference, question, answer_key, key_concepts, explanation }. */
+/**
+ * An activity's settings: a teaching settings file, or { teaching, title, fallback, guideline, reference, question, answer_key, key_concepts,
+ * explanation }, and with a question the rest of the problem as task.js reads it: steps, hints, wrong, skills.
+ */
 function activityOf(doc) {
   if (doc?.answer_key && !doc.question) throw new Error('An activity\'s answer_key needs the question it answers.');
   return {
     teaching: teachingSettings(doc?.teaching ?? doc), title: doc?.title ?? null, fallback: doc?.fallback ? String(doc.fallback) : null,
-    check: { guideline: doc?.guideline, reference: doc?.reference, question: doc?.question, answerKey: doc?.answer_key, keyConcepts: doc?.key_concepts, explanation: doc?.explanation }
+    check: { guideline: doc?.guideline, reference: doc?.reference, question: doc?.question, answerKey: doc?.answer_key, keyConcepts: doc?.key_concepts, explanation: doc?.explanation },
+    task: doc?.question && (doc.steps || doc.hints || doc.wrong || doc.skills) ? { steps: doc.steps, hints: doc.hints, wrong: doc.wrong, skills: doc.skills } : null
   };
 }
 
@@ -246,7 +254,10 @@ export function gatewayHandler({ upstream, apiKey = null, token = null, teacherT
     if (named != null && !PSEUDONYM.test(named)) throw failure(400, 'invalid_learner', 'X-Viable-Learner takes a pseudonymous ID: 1 to 128 letters, digits, dots, dashes, underscores or colons, never a name or an email.');
     // An app that never heard of VIABLE may send a name in user: then it names nobody in the records.
     const learner = named ?? (typeof body?.user === 'string' && PSEUDONYM.test(body.user) ? body.user : null);
-    return { id, activity: many ? many.get(id) ?? null : one, section: request.headers.get('x-viable-section'), learner };
+    // A study's condition for this learner, as the app's own assignment gave it: kept with their record, and never sent on.
+    const condition = request.headers.get('x-viable-condition');
+    if (condition != null && !PSEUDONYM.test(condition)) throw failure(400, 'invalid_condition', 'X-Viable-Condition takes a condition\'s name: 1 to 128 letters, digits, dots, dashes, underscores or colons.');
+    return { id, activity: many ? many.get(id) ?? null : one, section: request.headers.get('x-viable-section'), learner, condition };
   }
 
   const keyOf = (request) => apiKey ?? bearerOf(request);
@@ -266,6 +277,12 @@ export function gatewayHandler({ upstream, apiKey = null, token = null, teacherT
   }
 
   const answerHeaders = (answer) => Object.fromEntries([...answer.headers].filter(([name]) => ANSWER_HEADERS.test(name)));
+
+  // One learner's state in one activity, from the turns kept for them here.
+  async function stateOf(who) {
+    const keys = (await store.list(`gateway/${who.id ?? UNNAMED}/records/${who.learner}/`)).sort().slice(-STATE_DOCS);
+    return learnerState((await Promise.all(keys.map((key) => store.get(key)))).filter(Boolean));
+  }
 
   // Keeps one call: a run's trace, and for a named learner a turn in a record of its own, so two calls
   // at once never overwrite each other. Both are under the learner's ID, so forgetting one is two folders.
@@ -289,10 +306,11 @@ export function gatewayHandler({ upstream, apiKey = null, token = null, teacherT
     });
     if (!who.learner) return;
     await store.put(`${where}/records/${who.learner}/${run}`, {
-      user: who.learner, ...(who.id ? { activity: who.id } : {}), ...(who.section ? { learner_group: who.section } : {}), events: [],
+      user: who.learner, ...(who.id ? { activity: who.id } : {}), ...(who.section ? { learner_group: who.section } : {}), ...(who.condition ? { condition: who.condition } : {}), events: [],
       turns: [{
-        started_at: at, conversation_id: (await sha256(`${who.learner}\n${turn.first}`)).slice(0, 16), turn_index: turn.index,
+        started_at: at, conversation_id: turn.conversation, turn_index: turn.index,
         first_output_ms: first, words: wordCount(turn.message), ...(checked ? { vetting: checked.outcome } : {}), ...(turn.brief ?? {}),
+        ...(checked && reviewProblems(checked).length ? { problems: reviewProblems(checked) } : {}),
         ...(keepText ? { message: turn.message, reply } : {})
       }]
     });
@@ -311,7 +329,7 @@ export function gatewayHandler({ upstream, apiKey = null, token = null, teacherT
     try {
       checked = await checkReply({
         reply: text, message: turn.message, history: turn.history, instructions: turn.instructions, ...who.activity?.check,
-        teaching: who.activity?.teaching ?? null, section: who.section, act: who.act, note: who.note, rewrite: rewrites, model: body.model, reviewer: reviewerModel,
+        teaching: who.activity?.teaching ?? null, section: who.section, act: who.act, example: who.example, nextStep: who.nextStep, note: who.note, rewrite: rewrites, model: body.model, reviewer: reviewerModel,
         baseUrl: base, apiKey: keyOf(request), fetch: (url, init) => fetch(url, { ...init, signal })
       });
     } catch (error) {
@@ -407,19 +425,27 @@ export function gatewayHandler({ upstream, apiKey = null, token = null, teacherT
     if (!Array.isArray(body.messages) || !body.messages.length) throw failure(400, 'invalid_messages', 'messages must be a list with at least one message.');
     const who = whoOf(request, body);
     const turn = turnOf(body.messages);
+    turn.conversation = who.learner ? (await sha256(`${who.learner}\n${turn.first}`)).slice(0, 16) : null;
     // With what is chosen where the teacher chose none (defaults.js), unless they turned that off.
     const settings = withDefaults(who.activity?.teaching ?? null);
+    // What this learner has shown in this activity so far, counted from their own records here (state.js). An activity is
+    // one problem; with none named, a conversation is. A store that can't be read costs the turn its state, never the reply.
+    const about = who.id ?? turn.conversation;
+    const state = settings && !wholeSettings && store && who.learner ? await stateOf(who).catch(() => null) : null;
     // What this moment needs, or with wholeSettings everything the teacher set.
     const taught = !settings ? null : wholeSettings ? teachingContext(settings, who.section) : await turnBrief(settings, {
       message: turn.message, history: turn.history, section: who.section, question: who.activity?.check.question, answer: who.activity?.check.answerKey,
+      state, item: who.activity?.task ? { ...who.activity.task, id: about, question: who.activity.check.question, answer: who.activity.check.answerKey } : state ? about : null, now: at,
       picker: pickerModel ? { call: openAICompatible({ baseUrl: base, apiKey: keyOf(request), fetch: (url, init) => fetch(url, init) }), model: pickerModel } : null
     });
     who.taught = Boolean(taught);
     who.moment = taught?.moment ?? null;
     // What code decided for this turn, for the check and the record.
     who.act = taught?.act?.act ?? null;
+    who.example = taught?.act?.example ?? null;
+    who.nextStep = taught?.step?.gives ? { gives: taught.step.gives } : null;
     who.note = taught?.text ? `From the teacher of this activity:\n${taught.text}` : null;
-    if (taught?.moment) turn.brief = { moment: taught.moment, by: taught.by, ...(taught.flag ? { flag: taught.flag } : {}), ...(taught.act ? { act: taught.act.act } : {}), ...(taught.diagnosis ? { diagnosis: taught.diagnosis.id } : {}), chosen: { misconceptions: taught.misconceptions.map((item) => item.id), components: taught.components.map((item) => item.id), prior: taught.prior.map((item) => item.id), guidance: taught.guidance.map((item) => item.component || item.source || item.text.slice(0, 80)) } };
+    if (taught?.moment) turn.brief = { moment: taught.moment, by: taught.by, ...(who.id ? { item: who.id } : {}), ...(taught.was ? { was: taught.was } : {}), ...(taught.flag ? { flag: taught.flag } : {}), ...(taught.act ? { act: taught.act.act, ...(taught.act.rule ? { rule: taught.act.rule } : {}) } : {}), ...(taught.verdict ? { verdict: taught.verdict } : {}), ...(taught.basis ? { basis: taught.basis } : {}), ...(taught.forward ? { forward: taught.forward } : {}), ...(taught.step ? { step: taught.step.done } : {}), ...(taught.diagnosis ? { diagnosis: taught.diagnosis.id } : {}), chosen: { misconceptions: taught.misconceptions.map((item) => item.id), components: taught.components.map((item) => item.id), prior: taught.prior.map((item) => item.id), guidance: taught.guidance.map((item) => item.component || item.source || item.text.slice(0, 80)) } };
     const toolsOff = teachingSettings(settings)?.tools_off ?? [];
     const structured = ['json_object', 'json_schema'].includes(body.response_format?.type);
     if (reviewerModel && !structured && Number(body.n ?? 1) > 1) throw failure(400, 'unsupported_n', 'With checks on, ask for one reply at a time (n = 1): each reply is held until it passes.');

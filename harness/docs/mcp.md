@@ -15,7 +15,7 @@ ignore; the [gateway](with-your-stack.md) or your own calls make it run. There a
 | **What you send** | Goes to VIABLE | Stays on your computer, apart from what you send to your model endpoint |
 | **Model calls** | VIABLE's model services, billed to your key | Your own endpoint and key |
 | **Standards** | `find_standards`, `get_standard`, through VIABLE's Learning Commons access | Not here: they need Learning Commons' key |
-| **`prepare_task`, `find_misconceptions`, `find_guidance`, `find_designs`, `teaching_instructions`, `find_public_goods`, `validate_document`, `list_components`** | Yes, with no key | Yes |
+| **`prepare_task`, `next_item`, `find_misconceptions`, `find_guidance`, `find_designs`, `teaching_instructions`, `find_public_goods`, `validate_document`, `list_components`** | Yes, with no key | Yes |
 | **`check_reply`** | With a VIABLE API key (`model:request`) | With your endpoint |
 | **Running agents** | `list_published_agents`, `run_published_agent`: your project's published agents, with a key (`agents:execute`) | with `viable-engine mcp`, `run_agent`: an agent file or course package you pass it |
 | **`draft_tests`, `run_agent_tests`, `calibrate_judge`** | No | Yes (`run_agent_tests` with `viable-engine mcp`) |
@@ -77,7 +77,8 @@ logs go to stderr.
 | Tool | What it does | Calls a model |
 | --- | --- | --- |
 | `check_reply` | Reviews one reply with VETTING against a guideline, or a question's answer key, and the activity's teaching settings; with `rewrite`, rewrites a failed reply and reviews it again. A reply is checked only when `outcome` is `passed`. | yes: `reviewer` (else `model`), and `model` for rewrites |
-| `prepare_task` | What a model should have in mind before a piece of teaching work: for `tutoring`, from the teacher's settings and the learner's message, the moment, its move and only what the message calls for; `adapt-plan`, `differentiate`, `hard-moments` and `goals` take records or a goal. | no |
+| `prepare_task` | What a model should have in mind before a piece of teaching work: for `tutoring`, from the teacher's settings and the learner's message, the moment, its move and only what the message calls for; `adapt-plan`, `differentiate`, `hard-moments` and `goals` take records or a goal. For `tutoring`, `item` is the problem ([its steps, hints and common wrong answers](policy.md#the-problem-as-more-than-a-question-and-a-key)) and `turns` what you kept of the learner's earlier turns: each answer's `keep` is this turn as a record keeps it, to send back next time with `problems` from `check_reply` added, so a turn is decided from the tries, the help given and the last review. | no |
+| `next_item` | The teacher's problems in order, each with its skills, and a learner's kept turns, to which problem comes next and why: the one in hand, a review that is due, the first skill not yet mastered, or `stuck` when a person is needed. | no |
 | `teaching_instructions` | Teaching settings, and a section ID, to the instructions a reply step gets; `watch_for` comes back apart, for the teacher, and `errors` says what didn't fit `schemas/teaching.schema.json`. | no |
 | `find_misconceptions` | A few words or a standard's text to Eedi constructs with the misconceptions that hinder them, with the attribution CC BY 4.0 asks to keep. | no |
 | `compute_measures` | One learner's events and turns to `measureLearner`'s metrics, mastery per skill and writing measures, with each metric's definition, caveats and sources. | no |
@@ -111,7 +112,7 @@ command, not an address. Tools that call a model reach the endpoint in the serve
 finding misconceptions, the measures, the catalog, the components) needs no key and nothing from
 the network.
 
-`viable-harness mcp` serves 13 of [the tools](#the-tools). `viable-engine mcp` serves all 15, adding
+`viable-harness mcp` serves 14 of [the tools](#the-tools). `viable-engine mcp` serves all 16, adding
 `run_agent` and `run_agent_tests`.
 
 ## Configuring a client for the local server

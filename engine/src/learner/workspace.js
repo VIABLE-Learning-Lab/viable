@@ -139,7 +139,10 @@ const PANELS = {
       set_id: String(input.set_id),
       feedback,
       tries: Number.isFinite(tries) ? Math.min(10, Math.max(0, tries)) : feedback === 'each' ? 3 : 1,
-      hints: input.hints !== false
+      hints: input.hints !== false,
+      // next: 'chosen' has the rules choose where Next leads for each learner (logic.js nextQuestion). Only where answers are
+      // marked as they go: a test gives everyone its questions in one order. Left out otherwise, so a panel saved before reads the same.
+      ...(input.next === 'chosen' && feedback === 'each' ? { next: 'chosen' } : {})
     };
   }
 };
@@ -545,6 +548,12 @@ export function workspaceRunContext(workspace, state, sets = new Map(), { versio
     const accepts = keyAnswers(item);
     const key = { answer_key: keyText(item), ...(accepts.length ? { answer_accepts: accepts } : {}), question_tries: tries, ...(lastCorrect === true || holdsIt ? { answer_reached: true } : {}), ...(holdsIt ? { answer_holds: true } : {}) };
     const opened = panel.hints ? Math.min(hintsOpened, item.hints?.length || 0) : 0;
+    // The rest of the problem, for code alone (the Harness's task.js): its worked solution, the hints they haven't opened yet, the wrong answers it
+    // commonly gets and its skill. Sealed as the key is, and never in the view. question_work is what they have entered on the page, where the AI
+    // may see their answer: code looks in it for a step got right or a listed wrong answer.
+    const rest = { ...(item.steps ? { steps: item.steps } : {}), ...((item.hints?.length || 0) > opened ? { hints: item.hints.slice(opened) } : {}), ...(item.wrong ? { wrong: item.wrong } : {}), ...(item.skill ? { skills: [item.skill] } : {}) };
+    if (Object.keys(rest).length) key.question_task = rest;
+    if (c.answer && given) key.question_work = clip(given, 2000);
     const question = { id: item.id, number: index + 1, of: items.length, type: item.type, skill: item.skill || null };
     const lines = [`The learner is on question ${index + 1} of ${items.length} in “${panel.title}” (${item.type}${item.skill ? `, practising ${item.skill}` : ''}).`];
     if (c.question) { Object.assign(question, { prompt: item.prompt, choices: item.choices?.map((choice) => choice.text) || null }); lines.push(questionText(item)); }
@@ -609,21 +618,28 @@ export const keyedTurn = (context) => (context?.answer_key ? {
   question: typeof context.question === 'string' ? context.question : '',
   answer: context.answer_accepts?.[0] ?? '',
   ...(Number.isInteger(context.question_tries) ? { tries: context.question_tries } : {}),
-  ...(context.answer_reached === true ? { reached: true } : {})
+  ...(context.answer_reached === true ? { reached: true } : {}),
+  // task: the rest of the problem (steps, hints, wrong, skills), and work: what they have entered on the page, where the question has them.
+  ...(context.question_task && typeof context.question_task === 'object' ? { task: context.question_task } : {}),
+  ...(typeof context.question_work === 'string' && context.question_work ? { work: context.question_work } : {})
 } : {});
+
+/** A turn's problem for the brief: the open question with its key and the rest of it, under the id a host counts its state by. */
+export const keyedItem = (keyed, id = null) => (keyed?.task ? { ...keyed.task, ...(id ? { id } : {}), question: keyed.question, answer: keyed.answer } : id);
 
 export const workspaceContext = (workspace, state, sets, versions = {}, open = {}, teaching = null, section = null, at = null, opening = null) => {
   const run = workspace ? workspaceRunContext(workspace, state, sets, versions) : null;
   const taught = teachingContext(teaching, section);
   const told_step = stepWords(workspace, at, opening);
   if (!run && !taught && !told_step) return null;
-  const { answer_key: key, answer_accepts: accepts, question_tries: tries, answer_reached: reached, answer_holds: holds, question_text: question, ...view } = run?.context || {};
+  const { answer_key: key, answer_accepts: accepts, question_tries: tries, answer_reached: reached, answer_holds: holds, question_text: question, question_task: task, question_work: work, ...view } = run?.context || {};
   const place = open.place || 'message';
   const told = Boolean(run?.view) && place !== 'variables';
   const instructed = Boolean(taught) && place !== 'variables';
   return {
     workspace: { ...view, ...(taught ? { teaching: taught.context } : {}) },
     ...(key ? { answer_key: key } : {}), ...(accepts ? { answer_accepts: accepts } : {}), ...(key ? { question_tries: tries ?? 0 } : {}), ...(reached ? { answer_reached: true } : {}), ...(holds ? { answer_holds: true } : {}), ...(question ? { question } : {}),
+    ...(key && task ? { question_task: task } : {}), ...(key && work ? { question_work: work } : {}),
     ...(told ? { workspace_view: run.view, workspace_place: place } : {}),
     ...(instructed ? { teaching_view: taught.text } : {}),
     ...(told_step && place !== 'variables' ? { step_view: told_step } : {}),

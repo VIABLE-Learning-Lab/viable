@@ -3706,7 +3706,7 @@
           "path": "act",
           "label": "The step this turn was held to",
           "type": "string",
-          "tip": "ask, hint, example or confirm, where the activity’s teacher has code decide each step."
+          "tip": "ask, hint, example, confirm or hold, where the activity’s teacher has code decide each step."
         },
         {
           "path": "code_checks",

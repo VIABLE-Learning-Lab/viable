@@ -4,6 +4,7 @@
  * here keeps anything of its own. No Node built-ins.
  */
 import { HELP_NAMES } from '../../../harness/src/ui/parts.js';
+import { starterTutor } from '../../../harness/src/starterTutor.js';
 import { THEMES } from '../learner/themes.js';
 import { flowWords } from './flow.js';
 import { activityKeys, cutWords, slugOf } from '../server/library.js';
@@ -23,18 +24,7 @@ const KINDS = {
   embed: { label: 'A web page', hint: 'A simulation, video or tool at an https address.' }
 };
 
-// What every blank course starts with: replies from the model the console sets, and How the AI helps added to each.
-export const starterTutor = (ref = 'tutor', name = 'Tutor') => ({
-  ref, name, description: 'A patient tutor. It follows How the AI helps in each activity.',
-  graph: {
-    version: 1, name, entry: 'input', variables: {},
-    nodes: [
-      { id: 'input', type: 'input', config: { guidance: 'What the learner says.' }, next: 'reply', x: 40, y: 200 },
-      { id: 'reply', type: 'llm', config: { model: 'default', includeHistory: true, system: 'You are a patient tutor. Keep replies short, ask one question at a time, and leave the thinking with the learner.' }, next: 'output', x: 280, y: 200 },
-      { id: 'output', type: 'output', config: { text: '{{reply.content}}' }, x: 520, y: 200 }
-    ]
-  }
-});
+export { starterTutor };
 const blankPackage = (title) => ({ format: 'viable.course-package', version: 1, title, agents: [starterTutor()], course: { title, audience: 'adults', identify: 'browser', sections_from: 'none', data_level: 'minimal', keep_recordings: false, units: [], activities: [] } });
 
 /** What a course's address finds in the library: { id, doc, meta, code }. */
@@ -249,7 +239,7 @@ ${say()}
 </li>`;
 }
 
-async function activitiesBody({ library, classes, origin, addresses, signIn, tabs, simple, url, goalHelp = null }, match) {
+async function activitiesBody({ library, classes, origin, addresses, signIn, tabs, url, goalHelp = null }, match) {
   const entry = await courseAt(library, match[1]);
   const { doc, meta, code } = entry;
   const course = doc.course;

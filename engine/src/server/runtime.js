@@ -12,7 +12,8 @@ import { openAICompatible, reach } from '../../../harness/src/models.js';
 import { toMarkdown } from '../markdown.js';
 import { teachingRunContext } from '../../../harness/src/teaching.js';
 import { readZip } from '../../../harness/src/utils/zip.js';
-import { keyedTurn } from '../learner/workspace.js';
+import { keyedItem, keyedTurn } from '../learner/workspace.js';
+import { standingOn } from '../../../harness/src/state.js';
 import { applyModels } from './models.js';
 import { searchPackage } from './search.js';
 
@@ -358,7 +359,7 @@ const httpComponents = (fetch) => (manifest, payload, options) => callOut(manife
  * teaching settings of a turn whose context already holds them (a page's), for a brief when a model
  * reads the moment.
  */
-export async function runWithServices(doc, { input = '', inputContent = undefined, stopWhenSilent = false, history = [], context = null, openPages = null, pictures = undefined, teaching = null, briefing = null, section = null, agent = null, model = null, speechModel = null, imageModel = null, models = null, using = null, conversation = null, baseUrl, apiKey, fetch, save = dataUrls, learner = null, silent = false, services = {}, hooks = {}, brief = null, event = null } = {}) {
+export async function runWithServices(doc, { input = '', inputContent = undefined, stopWhenSilent = false, history = [], context = null, openPages = null, pictures = undefined, teaching = null, briefing = null, section = null, agent = null, model = null, speechModel = null, imageModel = null, models = null, using = null, conversation = null, baseUrl, apiKey, fetch, save = dataUrls, learner = null, silent = false, services = {}, hooks = {}, brief = null, event = null, learnerState = null, item = null } = {}) {
   const picked = pickAgent(doc, agent);
   const isPackage = doc?.format === 'viable.course-package';
   // With nothing set, a learner's message goes nowhere, rather than to a default address.
@@ -389,13 +390,18 @@ export async function runWithServices(doc, { input = '', inputContent = undefine
   // Loaded here because the graph it searches is large. brief: how a turn reads the moment: true for rules, { model } for a small model, and a picker set in the console wins. briefing: settings a page has already put in the context, as an activity's are; the brief replaces their text there.
   const asked = using?.roles.picker ? { model: using.plan.picker } : brief;
   const reading = settings ?? (context?.teaching_view ? briefing : null);
+  // What the open question gives a brief: its key and tries, and where it has them the rest of the problem and what they entered on the page.
+  const briefInput = ({ task: _task, ...keyed }, id) => ({ ...keyed, item: keyedItem({ ...keyed, task: _task }, id) });
   // event: a turn the AI writes first (speakUp.js), whose moment the page said.
   // A ladder is decided in the brief, so an activity with one is read whether or not its brief was switched off.
-  const made = asked && reading && (reading.turn_brief !== false || reading.ladder) ? await (await import('../../../harness/src/brief.js')).turnBrief(reading, { message: event ? '' : input, history, section, event, picker: asked.model ? { call: own.callChatModel, model: asked.model } : null, ...keyedTurn(context) }) : null;
+  const made = asked && reading && (reading.turn_brief !== false || reading.ladder) ? await (await import('../../../harness/src/brief.js')).turnBrief(reading, { message: event ? '' : input, history, section, event, picker: asked.model ? { call: own.callChatModel, model: asked.model } : null, state: learnerState, now: new Date().toISOString(), ...briefInput(keyedTurn(context), item) }) : null;
   if (made) hooks.onBrief?.(made);
   // turn_act: the step code decided for this turn, where the activity has a ladder: a VETTING step holds the reply to it.
   const taught = teachingRunContext(settings, context, section, made);
-  const runContext = made?.act && taught ? { ...taught, turn_act: made.act } : taught;
+  const stepped = made?.act && taught ? { ...taught, turn_act: made.act } : taught;
+  // learner_state: what this learner has done at this problem so far, as counts (the Harness's state.js), for a step that branches on it.
+  const counted = standingOn(learnerState, { item });
+  const runContext = counted && stepped ? { ...stepped, learner_state: counted } : stepped;
   try {
     const result = await runAgentGraph({}, graph, {
       input,
@@ -444,7 +450,7 @@ export function createRuntime({ fetch = (...args) => globalThis.fetch(...args), 
       const search = searchOf(agent);
       return runWithServices(agent.doc, {
         ...endpoint, input: turn.text, history: turn.history, context: turn.context, openPages: turn.openPages ?? null, teaching: turn.teaching ?? null, section: turn.section ?? null,
-        inputContent: turn.content, stopWhenSilent: turn.stopWhenSilent === true, briefing: turn.briefing ?? null, event: turn.event ?? null, using: settings ? await settings.resolve() : null, ...(turn.save ? { save: turn.save } : {}),
+        inputContent: turn.content, stopWhenSilent: turn.stopWhenSilent === true, briefing: turn.briefing ?? null, event: turn.event ?? null, learnerState: turn.learnerState ?? null, item: turn.item ?? null, using: settings ? await settings.resolve() : null, ...(turn.save ? { save: turn.save } : {}),
         conversation: turn.conversation ?? null, agent: agent.ref, fetch: timed(fetch), learner: memory ? turn.user : null, hooks, brief, ...(turn.silent ? { silent: true } : {}),
         services: { ...(search ? { searchKnowledge: search } : {}), ...(memory ? { memory } : {}), ...services, httpFetch: timed(services.httpFetch ?? ((...args) => globalThis.fetch(...args))) }
       });

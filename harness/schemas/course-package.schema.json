@@ -593,6 +593,62 @@
         "explanation": {
           "type": "string"
         },
+        "steps": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "A worked solution in order, for the AI beside the question and its reviewer: never shown to learners. The AI is told which step comes next and never what a step gives; a step a learner has right is seen in what they wrote.",
+          "items": {
+            "type": "object",
+            "required": [
+              "does"
+            ],
+            "properties": {
+              "does": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "What to do in this step, without what it comes to."
+              },
+              "gives": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "What the step comes to: a number or a few words. A key, like the answer."
+              },
+              "hint": {
+                "type": "string",
+                "maxLength": 1000,
+                "description": "A hint for this step, given the first time help comes at it."
+              }
+            }
+          }
+        },
+        "wrong": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Wrong answers this question commonly gets, for the AI beside it: when a learner gives one, the AI is told what it shows. Never shown to learners.",
+          "items": {
+            "type": "object",
+            "required": [
+              "answer",
+              "shows"
+            ],
+            "properties": {
+              "answer": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "shows": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "What giving this answer shows about the learner's thinking."
+              },
+              "misconception": {
+                "type": "string",
+                "maxLength": 64,
+                "description": "The id of a misconception on the activity's list (How the AI helps), brought into the turn when this answer is given."
+              }
+            }
+          }
+        },
         "max_seconds": {
           "type": "integer"
         },

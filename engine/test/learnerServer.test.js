@@ -619,3 +619,37 @@ test('hostile text from a package stays text in the page', async () => {
   assert.ok(!page.includes('<script>alert(1)'), 'nothing breaks out of its place');
   assert.ok(!page.includes('<img src=x'));
 });
+
+test('where the teacher has the rules choose, Next leads to what a learner needs and says why; otherwise nothing is chosen', async () => {
+  const doc = example('fractions-practice.json');
+  const chosen = { ...doc, course: { ...doc.course, activities: doc.course.activities.map((activity, index) => (index ? activity : { ...activity, workspace: { ...activity.workspace, panels: activity.workspace.panels.map((panel) => ({ ...panel, next: 'chosen' })) } })) } };
+  const { call, post } = server([courseFile(chosen)]);
+  await post('/course/equivalent-fractions/home', { visitor: VISITOR });
+  const base = '/course/equivalent-fractions/practice-equivalent-fractions';
+  const shown = JSON.parse(/<script type="application\/json" id="ws-config">(.*?)<\/script>/s.exec(await (await call(base)).text())[1]);
+  assert.equal(shown.panels[0].next, 'chosen');
+  const ask = async (body) => (await post(`${base}/questions`, { visitor: VISITOR, panel: 'practice', ...body })).data;
+  assert.deepEqual((await ask({ action: 'state' })).next, { item: 'eq-2-3', why: 'new', says: 'Something new: equivalent fractions.' });
+  // A first answer that isn't right: Next leads to the other question on that skill, and opening the page again to the one left unfinished.
+  assert.equal((await ask({ item: 'eq-2-3', response: 'b' })).correct, false);
+  assert.deepEqual((await ask({ action: 'next', item: 'eq-2-3' })).next, { item: 'missing-top', why: 'practise', says: 'More practice on equivalent fractions.' });
+  assert.deepEqual((await ask({ action: 'state' })).next, { item: 'eq-2-3', why: 'continue', says: 'You were in the middle of this one.' });
+  // Back at a question they have tried, the line says so.
+  assert.equal((await ask({ item: 'missing-top', response: '9' })).correct, true);
+  assert.deepEqual((await ask({ action: 'next', item: 'missing-top' })).next, { item: 'eq-2-3', why: 'practise', says: 'Back to one that isn’t right yet.' });
+  // Nothing about them in what the page gets: a question, a reason in words, and no count.
+  assert.deepEqual(Object.keys((await ask({ action: 'next', item: 'eq-2-3' })).next), ['item', 'why', 'says']);
+  // In the teacher's order nothing is chosen, and a test never is.
+  const plain = server([courseFile()]);
+  await plain.post('/course/equivalent-fractions/home', { visitor: VISITOR });
+  assert.equal('next' in (await plain.post(`${base}/questions`, { visitor: VISITOR, panel: 'practice', action: 'state' })).data, false);
+  const { nextQuestion } = await import('../src/learner/logic.js');
+  const set = { title: 'Set', items: [{ id: 'a', skill: 'add' }, { id: 'b', skill: 'add' }, { id: 'c' }] };
+  // Every question answered right, or out of tries, leaves nothing open; a question with no skill counts toward its set's title.
+  assert.deepEqual(nextQuestion({ panel: { id: 'p', tries: 1 }, set, by: { a: { tries: 1, correct: true }, b: { tries: 1, correct: false }, c: { tries: 1, correct: null } } }), { item: null, why: 'done', skills: [] });
+  assert.deepEqual(nextQuestion({ panel: { id: 'p', tries: 3 }, set, by: { a: { tries: 1, correct: true }, b: { tries: 1, correct: true } } }), { item: 'c', why: 'new', skills: ['Set'] });
+  // What they have already shown comes last, as extra practice, in the teacher's order.
+  const { learnerState } = await import('../../harness/src/state.js');
+  const mastered = learnerState([{ correction: { skill: 'add', mastered: true } }, { correction: { skill: 'Set', mastered: true } }]);
+  assert.deepEqual(nextQuestion({ panel: { id: 'p', tries: 3 }, set, state: mastered, by: {} }), { item: 'a', why: 'extra', skills: [] });
+});

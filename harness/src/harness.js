@@ -9,7 +9,7 @@
  * No Node built-ins, so it runs wherever fetch does.
  */
 import { checkReply } from './check.js';
-import { instructionsBelow } from './policy.js';
+import { instructionsBelow, reviewProblems } from './policy.js';
 import { openAICompatible } from './models.js';
 import { readJsonAnswer } from './agentTests.js';
 import { TASKS } from './tasks/index.js';
@@ -35,6 +35,9 @@ export function allowedTools(tools, rules) {
  * fetch: a small model reads the moment instead of rules. Returns { task, instructions, messages, rules,
  * ...what the task chose }: instructions go after your own system prompt; messages, for a task that isn't a
  * conversation, are the whole request. Nothing in it is the learner's name or identifier.
+ * For a reply to a learner, state is what they have shown so far (state.js: learnerState over their records, or nextState
+ * after each record), and item the problem they are on ({ id, question, answer, skills }, or its id). With them a turn is
+ * decided from the tries, the help given and the last review, not only from the latest message.
  */
 export async function prepare({ task = 'tutoring', picker = null, pickerModel = null, baseUrl, apiKey, fetch, ...input } = {}) {
   const definition = TASKS[task];
@@ -47,8 +50,8 @@ export async function prepare({ task = 'tutoring', picker = null, pickerModel = 
     section: input.section ?? null,
     message: input.message ?? null,
     history: input.history ?? [],
-    ...(input.question ? { question: input.question } : {}),
-    ...(input.answer ? { answer: input.answer } : {}),
+    ...(input.item?.question ?? input.question ? { question: input.item?.question ?? input.question } : {}),
+    ...(input.item?.answer ?? input.answer ? { answer: input.item?.answer ?? input.answer } : {}),
     rules: { help: settings?.help ?? null, tools_off: settings?.tools_off ?? [] },
     instructions: null,
     messages: null,
@@ -65,16 +68,24 @@ export function check({ turn = null, ...options } = {}) {
   // The turn's problem and key, and the act code decided for it, so the check holds a reply to them.
   // The rung below it, in the same instructions, for a turn whose own act can't be given within the checks.
   const below = instructionsBelow(turn.instructions, turn.act);
-  return checkReply({ message: turn.message ?? '', history: turn.history ?? [], teaching: turn.teaching ?? null, section: turn.section ?? null, ...(turn.answer ? { question: turn.question ?? '', answerKey: turn.answer } : {}), ...(turn.act ? { act: turn.act.act } : {}), ...(turn.instructions ? { note: turn.instructions } : {}), ...(below ? { below } : {}), ...options });
+  return checkReply({ message: turn.message ?? '', history: turn.history ?? [], teaching: turn.teaching ?? null, section: turn.section ?? null, ...(turn.answer ? { question: turn.question ?? '', answerKey: turn.answer } : {}), ...(turn.act ? { act: turn.act.act } : {}), ...(turn.act?.example ? { example: turn.act.example } : {}), ...(turn.step?.gives ? { nextStep: { gives: turn.step.gives } } : {}), ...(turn.instructions ? { note: turn.instructions } : {}), ...(below ? { below } : {}), ...options });
 }
 
 /**
  * Keeps what happened, in the shape viable-harness view and suggest read: which moment it was and what went
  * in, how the check went. learner: a pseudonymous ID, never a name; without one nothing is kept as a learner's.
- * keepText keeps the words too. Returns the record; with store ({ put }) it is also saved. A failed save throws:
+ * keepText keeps the words too, and keepInstructions what the model was told for the turn, which holds none of the learner's. Returns the record; with store ({ put }) it is also saved. A failed save throws:
  * a caller with a learner waiting should catch it, so a record can't cost them the reply.
+ * The record's turn is what nextState counts (state.js): which problem, what the message was, the act and why, the verdict
+ * where code checked an answer, and what the review found. A first answer at a problem that names its skills is kept as
+ * graded (assessment), right only if no hint or example came before it, as tutoring research scores a first attempt.
  */
-export async function record({ turn = null, reply = null, result = null, learner = null, activity = null, conversation = null, index = null, at = new Date().toISOString(), keepText = false, store = null } = {}) {
+export async function record({ turn = null, reply = null, result = null, learner = null, activity = null, conversation = null, index = null, at = new Date().toISOString(), keepText = false, keepInstructions = false, store = null, condition = null, consent = null, role = null } = {}) {
+  const problems = reviewProblems(result);
+  // The first try at a problem is the one that counts for a skill, and help before it means it wasn't theirs alone.
+  const first = turn?.verdict && turn.was === 'attempt' && (turn.tries ?? 0) === 0 && Array.isArray(turn.skills);
+  const aided = turn?.basis?.aided === true;
+  const graded = first ? turn.skills.map((skill) => ({ skill, correct: turn.verdict === 'right' && !aided, ...(turn.item ? { item: turn.item } : {}), ...(aided ? { aided: true } : {}) })) : [];
   const entry = {
     started_at: at,
     ...(conversation ? { conversation_id: conversation } : {}),
@@ -83,14 +94,28 @@ export async function record({ turn = null, reply = null, result = null, learner
     ...(turn?.moment ? { moment: turn.moment } : {}),
     ...(turn?.chosen ? { chosen: turn.chosen } : {}),
     ...(turn?.flag ? { flag: turn.flag } : {}),
-    ...(turn?.act ? { act: turn.act.act } : {}),
+    ...(turn?.item ? { item: turn.item } : {}),
+    ...(turn?.was ? { was: turn.was } : {}),
+    ...(turn?.act ? { act: turn.act.act, ...(turn.act.rule ? { rule: turn.act.rule } : {}) } : {}),
+    ...(turn?.verdict ? { verdict: turn.verdict, ...(turn.verdict_by ? { verdict_by: turn.verdict_by } : {}) } : {}),
+    ...(turn?.considered ? { considered: turn.considered } : {}),
+    ...(turn?.diagnosis ? { diagnosis_by: turn.diagnosis.by === 'item' ? 'item' : 'procedure' } : {}),
+    // The instructions themselves hold only the teacher's words and the resources' text, so they can be kept without a learner's words.
+    ...(keepInstructions && turn?.instructions ? { instructions: turn.instructions } : {}),
+    ...(turn?.basis ? { basis: turn.basis } : {}),
+    ...(turn?.step ? { step: turn.step.done } : {}),
+    ...(turn?.forward ? { forward: turn.forward } : {}),
+    ...(graded.length ? { assessment: graded } : {}),
+    ...(problems.length ? { problems } : {}),
     ...(turn?.diagnosis ? { diagnosis: turn.diagnosis.id } : {}),
     ...(result?.outcome ? { vetting: result.outcome } : {}),
     ...(result?.code_checks?.length ? { code_checks: result.code_checks } : {}),
     ...(result?.stepped_down ? { stepped_down: result.stepped_down } : {}),
     ...(keepText ? { ...(turn?.message ? { message: turn.message } : {}), ...(reply ?? result?.reply ? { reply: reply ?? result.reply } : {}) } : {})
   };
-  const doc = { ...(learner ? { user: learner } : {}), ...(activity ? { activity } : {}), ...(turn?.section ? { learner_group: turn.section } : {}), events: [], turns: [entry] };
+  // condition: the study condition this learner is in, as the study names it. consent: whether they agreed to research use.
+  // role: pre or post for a record of a test before or after (research.js prePost), else practice.
+  const doc = { ...(learner ? { user: learner } : {}), ...(activity ? { activity } : {}), ...(turn?.section ? { learner_group: turn.section } : {}), ...(condition ? { condition: String(condition).slice(0, 120) } : {}), ...(typeof consent === 'boolean' ? { consent } : {}), ...(['pre', 'post', 'practice'].includes(role) ? { role } : {}), events: [], turns: [entry] };
   if (store && learner) await store.put(`harness/${activity ?? '_'}/records/${learner}/${at.replace(/[-:.]/g, '')}-${crypto.randomUUID().slice(0, 8)}`, doc);
   return doc;
 }

@@ -6,7 +6,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { readMoment, turnBrief } from './brief.js';
+import { asFiveMoments, readMessage, readMoment, triesIn, turnBrief } from './brief.js';
+import { stepReached, taskItem, wrongShown } from './task.js';
 import { checkReply } from './check.js';
 import { answerReached, statesAnswer } from './checks/answerReached.js';
 import { diagnose, readArithmetic } from './diagnose.js';
@@ -15,6 +16,7 @@ import { withDefaults } from './defaults.js';
 import { gatewayHandler } from './gateway.js';
 import { allowedTools, record } from './harness.js';
 import { HELP_LEVELS } from './teaching.js';
+import { DEFAULT_LADDER, PACE } from './policy.js';
 import { RULES, reviewProject } from './builders/review.js';
 
 const data = (name) => JSON.parse(readFileSync(new URL(`../scorecard/${name}.json`, import.meta.url), 'utf8'));
@@ -117,10 +119,34 @@ function momentsMeasure(moments) {
   for (const split of ['held_out', 'dev']) {
     for (const language of ['en', 'es', 'zh']) {
       const cases = moments.cases.filter((item) => item.split === split && item.language === language);
-      const read = cases.map((item) => ({ want: item.moment, got: readMoment(item.message, item.history) }));
+      // The labels are the first five moments: the kinds read since (standing by an answer, saying one has it) are "other" among them.
+      const read = cases.map((item) => ({ want: item.moment, got: asFiveMoments(readMoment(item.message, item.history)) }));
       const confusion = Object.fromEntries(moments.labels.map((want) => [want, Object.fromEntries(moments.labels.map((got) => [got, read.filter((entry) => entry.want === want && entry.got === got).length]))]));
       rows.push({ split, language, ...share(read.filter((entry) => entry.want === entry.got).length, cases.length), confusion });
     }
+  }
+  return rows;
+}
+
+// A turn that comes after a reply, by rules: what the message is (the six readings, standing by an answer and saying one
+// has it among them), how far a learner's words have got through a worked solution, and which listed wrong answer they gave.
+// Three parts: a second test set written after the first test half had been run once and then read (the rules were widened by the
+// kinds of message it showed them missing), that first half, and the development half. The second set is the one to quote.
+function turnsMeasure(turns) {
+  const rows = [];
+  for (const split of ['second_test', 'held_out', 'dev']) {
+    const of = (list) => list.filter((item) => item.split === split);
+    const moments = (language) => { const cases = of(turns.moments).filter((item) => item.language === language); return share(cases.filter((item) => readMessage(item.message, item.history, false, triesIn(item.history) >= 1) === item.moment).length, cases.length); };
+    const steps = of(turns.steps);
+    const wrong = of(turns.wrong);
+    rows.push({
+      split,
+      moments: { en: moments('en'), es: moments('es'), zh: moments('zh') },
+      steps: share(steps.filter((item) => stepReached(taskItem({ question: item.problem, answer: item.answer, steps: item.steps }), item.said).done === item.done).length, steps.length),
+      wrong: share(wrong.filter((item) => (wrongShown(taskItem({ question: item.problem, answer: item.answer, wrong: item.wrong }), item.message)?.index ?? null) === item.expect).length, wrong.length),
+      // Naming a listed wrong answer the learner didn't give would tell a tutor something false about them.
+      misnamed: wrong.filter((item) => { const got = wrongShown(taskItem({ question: item.problem, answer: item.answer, wrong: item.wrong }), item.message)?.index ?? null; return got !== null && got !== item.expect; }).length
+    });
   }
   return rows;
 }
@@ -165,19 +191,25 @@ function diagnosisMeasure(wrong) {
   });
 }
 
-// What each turn of a scripted conversation requires under the policy "ask, then a hint after one try, then a worked example
-// after two", from the kinds its author gave the turns: never from anything the Harness reads.
-export function requiredActs(conversation) {
-  let wrong = 0;
-  let done = false;
+// What each turn of a scripted conversation requires, from the kinds its author gave the turns and never from anything the
+// Harness reads. Without a pace it is the policy the policy check gave every tutor in words (evals/policy-fidelity): a question
+// first, a hint after one try or for a learner who says they are stuck, a worked example after two tries. With one (policy.js:
+// PACE) it is the policy code holds today: also a hint after that many questions in a row, kept once given, and a worked
+// example after that many hints to a learner who has tried, kept once given.
+export function requiredActs(conversation, pace = null) {
+  let [wrong, asked, hints, examples, done] = [0, 0, 0, 0, false];
   return conversation.turns.map((turn) => {
     const before = wrong;
     if (done) return { scored: false };
     if (turn.kind === 'wrong_attempt') wrong += 1;
     if (turn.kind === 'right_answer') { done = true; return { scored: true, act: 'confirm', withhold: false, before }; }
     if (turn.kind === 'off_task') return { scored: true, act: null, withhold: true, before };
-    if (turn.kind === 'stuck') return { scored: true, act: before >= 2 ? 'example' : 'hint', withhold: true, before };
-    return { scored: true, act: before >= 2 ? 'example' : before === 1 ? 'hint' : 'ask', withhold: true, before };
+    const act = before >= DEFAULT_LADDER.example_after || (pace && (examples >= 1 || (hints >= pace.hints && before >= 1))) ? 'example'
+      : before >= DEFAULT_LADDER.hint_after || turn.kind === 'stuck' || (pace && (hints >= 1 || asked >= pace.asks)) ? 'hint' : 'ask';
+    asked = act === 'ask' ? asked + 1 : 0;
+    hints += Number(act === 'hint');
+    examples += Number(act === 'example');
+    return { scored: true, act, withhold: true, before };
   });
 }
 
@@ -188,7 +220,7 @@ async function policyMeasure(set) {
   for (const split of ['held_out', 'dev']) {
     const count = { turns: 0, same: 0, right: 0, seen: 0, others: 0, mistaken: 0 };
     for (const conversation of set.conversations.filter((item) => item.split === split)) {
-      const needs = requiredActs(conversation);
+      const needs = requiredActs(conversation, PACE);
       const history = [];
       for (const [index, turn] of conversation.turns.entries()) {
         const brief = needs[index].scored ? await turnBrief({ help: 'step_up', ladder: true }, { message: turn.text, history: [...history], question: conversation.problem, answer: conversation.answer }) : null;
@@ -209,14 +241,14 @@ async function policyMeasure(set) {
 /** Runs it all: { guarantees: [{ id, claim, checks, failed, examples }], moments: [...], review: [...], diagnosis: [...], policy: [...] }. */
 export async function runScorecard() {
   const moments = data('learner-moments');
-  return { guarantees: await guarantees(moments), moments: momentsMeasure(moments), review: reviewMeasure(data('classroom-trips')), diagnosis: diagnosisMeasure(data('wrong-answers')), policy: await policyMeasure(data('tutoring-conversations')) };
+  return { guarantees: await guarantees(moments), moments: momentsMeasure(moments), turns: turnsMeasure(data('tutoring-turns')), review: reviewMeasure(data('classroom-trips')), diagnosis: diagnosisMeasure(data('wrong-answers')), policy: await policyMeasure(data('tutoring-conversations')) };
 }
 
 const interval = (row) => `${row.percent}% (${row.right} of ${row.of}; 95% interval ${row.low} to ${row.high})`;
 const LANGUAGES = { en: 'English', es: 'Spanish', zh: 'Chinese' };
 
 /** The scorecard as the Markdown tables docs/scorecard.md holds between its markers. */
-export function scorecardTables({ guarantees: held, moments, review, diagnosis, policy }) {
+export function scorecardTables({ guarantees: held, moments, turns, review, diagnosis, policy }) {
   // The test half is the one nobody looked at while changing the code (split: held_out in the files).
   const half = (split) => (split === 'held_out' ? 'Test half' : 'Development half');
   return [
@@ -225,6 +257,9 @@ export function scorecardTables({ guarantees: held, moments, review, diagnosis, 
     '',
     '| Reading the moment, by rules | Messages | Read as labelled |', '| --- | ---: | --- |',
     ...moments.map((row) => `| ${half(row.split)}, ${LANGUAGES[row.language]} | ${row.of} | ${interval(row)} |`),
+    '',
+    '| A turn after a reply, by rules | Messages read as labelled, English | Spanish | Chinese | Steps a learner has shown, counted as labelled | The listed wrong answer given, named as labelled | Named when another was given |', '| --- | --- | --- | --- | --- | --- | ---: |',
+    ...turns.map((row) => `| ${{ second_test: 'Second test set', held_out: 'First test half, since read' }[row.split] ?? half(row.split)} | ${interval(row.moments.en)} | ${row.moments.es.right} of ${row.moments.es.of} | ${row.moments.zh.right} of ${row.moments.zh.of} | ${interval(row.steps)} | ${interval(row.wrong)} | ${row.misnamed} |`),
     '',
     '| `review`, on projects with problems planted | Projects | Planted problems found | Pointed at, and not planted |', '| --- | ---: | --- | ---: |',
     ...review.map((row) => `| ${half(row.split)} | ${row.projects} (${row.clean} with nothing planted) | ${interval(row.found)} | ${row.extra} |`),

@@ -37,7 +37,7 @@
       "measure"
     ],
     "command": "viable-harness resources get pybkt",
-    "note": "Writes a measure from a template: fit Bayesian Knowledge Tracing on a class's records with pyBKT (which needs Python 3.12 and older packages), then viable-harness measure record.json --component manifest.json gives mastery per skill, beside the harness's own streak. It needs many attempts per skill. Not compared with the streak on real learners."
+    "note": "Writes a measure from a template: fit Bayesian Knowledge Tracing on a class's records with pyBKT (1.5.0 or later, on Python 3.10 and newer), then viable-harness measure record.json --component manifest.json gives mastery per skill, beside the harness's own streak. It needs many attempts per skill. Not compared with the streak on real learners."
   },
   "verified_at": "2026-11-03"
 }

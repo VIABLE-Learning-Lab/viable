@@ -15,7 +15,9 @@ import { findGuidance } from './components/guidance.js';
 import { DESIGN_RULES, findDesigns } from './designs.js';
 import { CATALOG_KINDS, searchCatalog } from './catalog.js';
 import { SUGGESTION_THRESHOLDS, applySuggestion, suggestChanges } from './suggest.js';
-import { prepare } from './harness.js';
+import { prepare, record } from './harness.js';
+import { reviewProblems } from './policy.js';
+import { REVIEW_AFTER_DAYS, learnerState, nextItem } from './state.js';
 import { TASKS } from './tasks/index.js';
 
 const ENDPOINT = 'Model calls go to the OpenAI-compatible endpoint in this server\'s environment (OPENAI_BASE_URL, default https://api.openai.com/v1, and OPENAI_API_KEY), with the models named in this call.';
@@ -78,7 +80,8 @@ export function mcpTools({ checkReply, runAgent, draftCases, runAgentTests, endp
         const summary = checked.passed
           ? `Outcome: passed. The reply is checked${checked.revised ? '; it was rewritten, so use reply below, not the original' : ''}.`
           : `Outcome: ${checked.outcome} (${checked.stop_reason}). The reply is not checked: don't show it to the learner as checked.`;
-        return { summary, data: checked };
+        // problems: what the check found, by kind, to add to the turn you keep (prepare_task's keep) so the next turn hears of it.
+        return { summary, data: { ...checked, problems: reviewProblems(checked) } };
       }
     },
     {
@@ -91,13 +94,18 @@ export function mcpTools({ checkReply, runAgent, draftCases, runAgentTests, endp
         message: text(4000, 'For tutoring: the learner\'s latest message.'),
         history: { type: 'array', maxItems: 40, description: 'For tutoring: the conversation before it, as [{role, content}].', items: { type: 'object' } },
         whole: { type: 'boolean', description: 'For tutoring: everything the teacher set, rather than what this moment needs.' },
+        item: { type: 'object', description: 'For tutoring: the problem the learner is on, {id, question, answer, steps: [{does, gives, hint}], hints, wrong: [{answer, shows, misconception}], skills}. Code reads its answer and what its steps give, to see a right answer or a step got right; neither is in anything this returns.' },
+        turns: { type: 'array', maxItems: 200, items: { type: 'object' }, description: 'For tutoring: what you kept of this learner\'s earlier turns (each call\'s keep, with problems from check_reply added), oldest first. With them the turn is decided from the tries, the help already given and the last review, not only from this message.' },
         records: { type: 'array', maxItems: 500, description: 'For adapt-plan, differentiate and hard-moments: learner records, in the learning events format.', items: { type: 'object' } },
         strategy: { type: 'string', description: 'For hard-moments: the strategy the teacher chose.' },
         goal: text(1000, 'For goals: the teacher\'s goal.')
       }),
       async run(a) {
-        const turn = await prepare({ task: a.task ?? 'tutoring', teaching: a.teaching ?? null, section: a.section ?? null, message: a.message ?? '', history: a.history ?? [], whole: a.whole === true, records: a.records ?? [], ...(a.strategy ? { strategy: a.strategy } : {}), ...(a.goal ? { goal: a.goal } : {}) });
-        const { teaching: _teaching, history: _history, message: _message, learners: _learners, ...data } = turn;
+        const kept = Array.isArray(a.turns) ? a.turns : [];
+        const turn = await prepare({ task: a.task ?? 'tutoring', teaching: a.teaching ?? null, section: a.section ?? null, message: a.message ?? '', history: a.history ?? [], whole: a.whole === true, records: a.records ?? [], ...(a.item ? { item: a.item } : {}), ...(kept.length || a.item ? { state: learnerState(kept), now: new Date().toISOString() } : {}), ...(a.strategy ? { strategy: a.strategy } : {}), ...(a.goal ? { goal: a.goal } : {}) });
+        const { teaching: _teaching, history: _history, message: _message, learners: _learners, question: _question, answer: _answer, step, ...rest } = turn;
+        // keep: this turn as a record keeps it, for the next call's turns. What a step gives stays here.
+        const data = { ...rest, ...(step ? { step: { done: step.done, of: step.of } } : {}), ...(turn.moment ? { keep: (await record({ turn })).turns[0] } : {}) };
         const summary = turn.instructions
           ? `${turn.moment ? `Moment: ${turn.moment}. ` : ''}Add instructions after your own, before you write.`
           : turn.messages ? 'Send messages to a model; its answer is what the teacher reads and decides on.' : 'The teaching settings say nothing yet.';
@@ -150,6 +158,20 @@ export function mcpTools({ checkReply, runAgent, draftCases, runAgentTests, endp
       async run(a) {
         const designs = findDesigns({ words: a.words ?? '', limit: a.words ? 3 : 20 });
         return { summary: `${designs.length} design${designs.length === 1 ? '' : 's'}. Follow the rules for any of them, and keep each one's sources with it.`, data: { rules: DESIGN_RULES, designs } };
+      }
+    },
+    {
+      name: 'next_item',
+      description: `Which problem a learner should get next, by rules a teacher can read: the one they are in the middle of, then one for a skill they mastered at least ${REVIEW_AFTER_DAYS} days ago, then the first in the teacher's order for a skill not yet mastered (${MASTERY_STREAK} first answers right in a row, with no hint or example before them). It says why, and says stuck when only skills with ${WHEEL_SPIN_ATTEMPTS} or more tries and no mastery are left, which is a person's turn. It calls no model.`,
+      inputSchema: object({
+        items: { type: 'array', maxItems: 300, items: { type: 'object' }, description: 'The teacher\'s problems in order, each {id, skills}.' },
+        turns: { type: 'array', maxItems: 500, items: { type: 'object' }, description: 'What was kept of this learner\'s turns (prepare_task\'s keep), oldest first.' },
+        now: { type: 'string', description: 'An ISO time. Left out: the time of the call.' }
+      }, ['items']),
+      async run(a) {
+        const next = nextItem({ items: a.items, state: learnerState(Array.isArray(a.turns) ? a.turns : []), now: a.now ?? new Date().toISOString() });
+        const words = { continue: 'They are in the middle of this one.', review: 'A skill they mastered a while ago, to bring back.', practise: 'A skill they are still practising.', new: 'A skill they haven\'t met yet.', stuck: 'Only skills they are stuck on are left: bring in their teacher.', done: 'Nothing is left to do.' };
+        return { summary: `${next.item ? `Next: ${next.item}. ` : ''}${words[next.why]}`, data: next };
       }
     },
     {

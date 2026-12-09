@@ -13,7 +13,7 @@
     "spdx": [
       "CC-BY-NC-4.0"
     ],
-    "note": "Non-commercial, for research and education under ASSISTments' responsible use guidelines.",
+    "note": "Non-commercial, for research and education under ASSISTments' responsible use guidelines. Access is by a form its makers review by hand, with the purpose and where the data will be kept.",
     "source": "https://huggingface.co/datasets/ASSISTments/FoundationalASSIST"
   },
   "access": "request",

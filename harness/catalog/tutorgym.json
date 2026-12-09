@@ -13,7 +13,8 @@
     "spdx": [
       "MIT"
     ],
-    "source": "https://github.com/Teachable-AI-Lab/tutor_gym/blob/main/LICENSE"
+    "source": "https://github.com/Teachable-AI-Lab/tutor_gym/blob/main/LICENSE",
+    "note": "MIT covers its code. The tutor content copied into it (from OATutor and CTAT) keeps its makers' terms."
   },
   "access": "open download",
   "formats": [
@@ -37,5 +38,5 @@
     "command": null,
     "note": "Python code to clone and run yourself. It checks simulated learners, and no agent test uses one yet."
   },
-  "verified_at": "2026-11-03"
+  "verified_at": "2026-12-08"
 }

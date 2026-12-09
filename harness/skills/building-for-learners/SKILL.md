@@ -17,6 +17,8 @@ Ask what you can't tell from the request, in one message, then write the answers
 
 - **Who are the learners?** Under 13, 13 to 17, or adults: this changes what's allowed.
 - **What should they be able to do afterwards?** One sentence. It decides what the tool is for.
+- **What does a learner do in it, and what do they make?** A choice, an answer, a sentence, at each step. A tool they only read or watch leaves little behind, and the first try at anything should be theirs, before help arrives.
+- **How will you and they know it worked?** Something they do at the end on a case they haven't seen, and what a teacher sees of it. Teachers designing AI learning apps seldom say this unasked (Kadir et al., 2026, arXiv 2609.03917), and it is what makes the rest worth building.
 - **Where and how many?** Class time on school computers, or at home? How many at once? Do they share computers?
 - **What do you have to work with?** A Chromebook can't run a server or the commands below. Who would host it?
 - **Does it need AI while learners use it?** Often not: you can build a quiz with no AI in it.

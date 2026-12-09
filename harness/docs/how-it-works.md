@@ -15,7 +15,8 @@ A learner writes *"i got 2/5"*.
    misconceptions and some guidance from research. Where they chose none of those last two, the Harness chooses them
    ([`src/defaults.js`](../src/defaults.js)): the common misconceptions of the math idea the goal names, and research
    that suits how much the AI does, the same for the same goal and level.
-2. **The moment is read:** giving an answer, asking for the answer, stuck, or trying again.
+2. **The moment is read:** giving an answer, asking for the answer, stuck, trying again, or standing by an answer.
+   Where a record is kept, what the learner has done at this problem so far is counted from it.
 3. **The list is cut down to this moment:** one teaching move, and at most two of each other kind.
 4. **Instructions are written** from the teacher's words and the resources' own text, never the learner's, so what a
    learner types can change what is chosen but can't write instructions.
@@ -33,6 +34,18 @@ Some of a teacher's policy doesn't have to be left to the model at all. Given th
 learner has the answer and works out which faulty procedure gives a wrong one; with a ladder on the level that steps up,
 code decides whether this turn gets a question, a hint or a worked example; and a draft that states the key is failed
 before any reviewer is asked ([a teaching policy in code](policy.md)).
+
+## What is known of a learner, and where it is kept
+
+Three things can hold something about a learner, and they are for different readers.
+
+| | What it holds | Who writes it | Who reads it | Where it is kept |
+| --- | --- | --- | --- | --- |
+| Records | Each turn and event: when, which problem, what the AI was given, how the check went | The host, from what `record` returns | A teacher's page, the measures, an export | The host's store, under the learner's pseudonymous ID |
+| The state ([`state.js`](../src/state.js)) | Counts from those records: tries at this problem, help given, what the last review found, first answers right without help for each skill | Code | Code, to decide a turn ([a teaching policy in code](policy.md)) | Nowhere: it is worked out from the records |
+| Memory (an agent's Memory step) | Sentences about a person, such as a goal they named | A model, or the app | A model, to word a reply | The host's memory store, under the same ID |
+
+A model is never told the state. Deleting a learner's records deletes it, since it is only ever counted from them.
 
 ## Two stages, which is why there is no vector store
 

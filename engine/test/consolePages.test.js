@@ -799,3 +799,46 @@ test('a detector: nothing is sent until someone asks, no names go, its marks com
   await s.ok('DELETE', `courses/${code}/detectors/lab--hints`, {});
   assert.doesNotMatch(await s.page(`courses/${code}/progress/look`), /Gaming the hints/);
 });
+
+test('a learner’s Progress page shows what the records show of them, and what the rules would give next', async () => {
+  const { stateRecords } = await import('../src/learner/watch.js');
+  const { learnerState } = await import('../../harness/src/state.js');
+  const store = memoryStore();
+  const s = await server({ store, answer: () => 'A reply.' });
+  const { go } = await s.ok('POST', 'courses', { title: 'Fractions' });
+  const code = go.split('/').at(-1);
+  const added = await s.ok('POST', `courses/${code}/activities`, { title: 'Practice', kind: 'chat' });
+  const key = added.go.split('/').at(-1);
+  await s.ok('POST', `courses/${code}/people`, { name: 'Ada Lovelace' });
+  const person = (await Promise.all((await store.list(`courses/${code}/learners/`)).map((name) => store.get(name)))).find(Boolean);
+  const items = ['add', 'add', 'add', 'subtract'].map((skill, index) => ({ id: `q${index + 1}`, skill }));
+  const answer = (minute, item, attempt, correct, extra = {}) => ({ type: 'questions.answer', at: `2026-12-08T10:0${minute}:00.000Z`, panel: 'check', item, data: { attempt, correct, skill: items.find((entry) => entry.id === item).skill, ...extra } });
+  const events = [answer(1, 'q1', 1, true), answer(2, 'q2', 1, false, { hints: 1 }), answer(3, 'q2', 2, true)];
+  // As counts: one first answer right with no help, one that came after a hint, and both questions done.
+  const state = learnerState(stateRecords([], events, 'practice'));
+  assert.deepEqual([state.skills.add.attempts, state.skills.add.correct, state.skills.add.aided, state.items['practice/check/q1'].reached, state.items['practice/check/q2'].reached], [2, 1, 1, true, true]);
+  // What the store holds for this learner: marked answers, and two turns with the AI on one question.
+  await store.put(`courses/${code}/progress/${person.id}/${key}`, { opened_at: '2026-12-08T10:00:00.000Z', last_at: '2026-12-08T10:05:00.000Z' });
+  await store.put(`courses/${code}/answers/${person.id}/${key}/check`, { rows: [] });
+  await store.put(`courses/${code}/events/${person.id}/${key}/2026-12-08T10:03:00.000Z-a`, { activity: key, events });
+  const turn = (minute, brief) => ({ activity: key, run_id: `run-${minute}`, conversation_id: 'c1', turn_index: minute, started_at: `2026-12-08T10:1${minute}:00.000Z`, message: 'm', output: { text: 'r' }, turn_record: { item: `${key}/check/q3`, brief } });
+  await store.put(`courses/${code}/turns/${person.id}/2026-12-08T10:11:00.000Z-run-1`, turn(1, { was: 'attempt', moment: 'attempt', act: 'ask' }));
+  await store.put(`courses/${code}/turns/${person.id}/2026-12-08T10:12:00.000Z-run-2`, turn(2, { was: 'attempt', moment: 'attempt', act: 'hint' }));
+  const page = await s.page(`courses/${code}/progress/${person.id}`);
+  assert.match(page, /What the records show/);
+  assert.match(page, /<strong>add<\/strong>: 1 of 2 first answers right with no help, 1 with help first/);
+  assert.match(page, /On the problem they were last on with the AI: 2 tries, 1 hint, 0 worked examples\./);
+  assert.match(page, /The AI beside this activity reads the same counts\./);
+  // The teacher's own word on a skill stands in place of the count until they take it back, and says when it was set.
+  assert.match(page, />They have this<\/button>/);
+  assert.doesNotMatch(page, /undefined/);
+  await s.ok('POST', `courses/${code}/progress/${person.id}/skills`, { activity: key, skill: 'add', mastered: true });
+  const set = await s.page(`courses/${code}/progress/${person.id}`);
+  assert.match(set, /Mastered<\/span> · you said they have it, /);
+  assert.match(set, />Go back to the count<\/button>/);
+  assert.deepEqual((await store.get(`courses/${code}/corrections/${person.id}/${key}`)).rows.map((row) => [row.skill, row.mastered]), [['add', true]]);
+  await s.ok('POST', `courses/${code}/progress/${person.id}/skills`, { activity: key, skill: 'add', mastered: null });
+  assert.doesNotMatch(await s.page(`courses/${code}/progress/${person.id}`), /you said/);
+  assert.equal((await s.call('POST', `courses/${code}/progress/${person.id}/skills`, { activity: key, skill: '', mastered: true })).status, 400);
+  assert.equal((await s.call('POST', `courses/${code}/progress/${person.id}/skills`, { activity: 'nowhere', skill: 'add', mastered: true })).status, 404);
+});

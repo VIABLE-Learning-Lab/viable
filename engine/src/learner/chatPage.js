@@ -617,6 +617,7 @@ body.gated .app{display:flex!important;position:static!important;width:auto!impo
 .ws-check input{margin-top:3px;width:17px;height:17px;accent-color:var(--accent)}
 .ws-criterion:has(input:checked){border-color:color-mix(in srgb,#16a34a 45%,var(--line));background:color-mix(in srgb,#16a34a 6%,var(--panel))}
 .ws-q-where{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--ink-2);font-size:.9rem;font-weight:620}
+.ws-why{margin:6px 0 0;color:var(--ink-2);font-size:.875rem}
 .ws-progress{display:flex;gap:5px;margin-top:4px}
 .ws-step{flex:1 1 0;min-width:12px;height:24px;padding:9px 0;border:0;background:none;cursor:pointer}
 .ws-step::before{content:"";display:block;height:6px;border-radius:99px;background:var(--line);transition:background .2s,height .2s}

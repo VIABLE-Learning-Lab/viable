@@ -69,8 +69,8 @@ function ladderPart(current, ladder = null) {
 <div class="ladder-scale"><span class="end" aria-hidden="true">Less</span><div class="stops">${HELP_LADDER.map(stop).join('')}</div><span class="end" aria-hidden="true">More</span></div>
 ${set ? '' : `<label class="unset"><input type="radio" name="teaching.help" value="" form="${FORM}" checked><span>Not set: the AI’s own instructions decide</span></label>`}
 ${HELP_LADDER.map(says).join('')}
-<div class="ladder-steps" data-show-when="teaching.help=step_up" data-form="${FORM}"${set === 'step_up' ? '' : ' hidden'}>
-<label class="toggle"><input type="checkbox" name="teaching.ladder" form="${FORM}"${ladder ? ' checked' : ''}><span><strong>Hold each step by counting tries</strong><small>A question before any try, a hint after one try, a worked example after two. Code counts the tries and decides each turn’s step before the AI writes, so the AI only words it. With a question open, a try is an answer the page has checked. Off, the AI judges for itself when each step has come.</small></span></label>
+<div class="ladder-steps" data-show-when="teaching.help=ask_first;teaching.help=hint;teaching.help=step_up;teaching.help=explain" data-form="${FORM}"${['ask_first', 'hint', 'step_up', 'explain'].includes(set) ? '' : ' hidden'}>
+<label class="toggle"><input type="checkbox" name="teaching.ladder" form="${FORM}"${ladder ? ' checked' : ''}><span><strong>Hold each step by counting tries</strong><small>A question before any try, a hint after one try, a worked example after two, and never more than this level allows: asks only ever asks, and hints never shows an example. Code counts the tries and the help already given, and decides each turn’s step before the AI writes, so the AI only words it. With a question open, a try is an answer the page has checked. Off, the AI judges for itself when each step has come.</small></span></label>
 </div>
 <p class="v-note">At every level it says so when a learner has it, and with a question open, an AI with a reviewer never gives that question’s answer.</p>
 <p class="v-note ladder-changes">What this changes: one paragraph of what the AI is told with every message (it lights up beside these settings) and what its reviewer holds a reply to. Not the AI, and not its steps.</p>
@@ -78,6 +78,8 @@ ${HELP_LADDER.map(says).join('')}
 }
 
 const MOMENT_WORDS = { attempt: 'They gave an answer or some working', asks_answer: 'They want the answer', stuck: 'They don’t know how to go on', repeated: 'They have tried more than once', other: 'Nothing that calls for a teaching move', ...Object.fromEntries(Object.entries(SPEAK_UP).map(([kind, moment]) => [kind, `${moment.label}: the AI writes first`])) };
+// Where Next leads in a set of questions: the teacher's order, or the Harness's rules for each learner (learner/logic.js nextQuestion).
+export const NEXT_CHOICES = [{ value: 'order', label: 'In your order' }, { value: 'chosen', label: 'Chosen for each learner', hint: 'Next leads to what each learner needs most: a question left unfinished, then one that brings back a skill they had right a while ago, then the first for a skill not yet right three times in a row. What they have shown comes last. They can still open any question, and a line tells them why each one came next.' }];
 const KIND_WORDS = { chat: 'Talk with the AI', page: 'A page to read', questions: 'Questions', writing: 'Writing', reading: 'Reading', embed: 'A web page' };
 const TOOL_WORDS = { web: 'Web pages', knowledge: 'Its knowledge bases', memory: 'What it remembers of a learner', agents: 'Other agents' };
 const QUESTION_TYPES = {
@@ -129,6 +131,7 @@ ${sets.length ? `<div class="actions">${sets.map((set) => `<a class="v-btn is-sm
 ${choose('panel.feedback', 'When they find out', panel.feedback || 'each', [{ value: 'each', label: 'After each answer' }, { value: 'end', label: 'Once all are answered' }, { value: 'none', label: 'Never: it’s a test' }], { form: FORM })}
 ${text('panel.tries', 'Tries per question', panel.tries ?? 3, { type: 'number', min: 0, max: 10, form: FORM, hint: '0 for as many as they like.' })}
 ${toggle('panel.hints', 'They can see the hints you write', panel.hints !== false).replace('type="checkbox"', `type="checkbox" form="${FORM}"`)}
+<div data-show-when="panel.feedback=each" data-form="${FORM}">${choose('panel.next', 'Which question comes next', panel.next || 'order', NEXT_CHOICES, { form: FORM })}</div>
 </div>
 <div class="kind-fields" data-show-when="kind=writing" data-form="${FORM}">
 ${text('panel.prompt', 'What to write', panel.prompt, { rows: 5, form: FORM })}
@@ -161,7 +164,8 @@ ${toggle(name('lock_on_submit'), 'Handed in once: they can’t change it afterwa
     const set = (doc.question_sets || []).find((item) => item.ref === panel.set_ref);
     return `<div class="step-questions"><div><strong>${esc(String(set?.items?.length ?? 0))} question${set?.items?.length === 1 ? '' : 's'}</strong>${(set?.items || []).slice(0, 3).map((item) => `<small>${esc(String(item.prompt).slice(0, 90))}</small>`).join('')}</div>${set ? `<a class="v-btn is-small" href="/console/courses/${esc(code)}/questions/${esc(set.ref)}">Change the questions</a>` : ''}</div>
 ${choose(name('feedback'), 'When they find out', panel.feedback || 'each', [{ value: 'each', label: 'After each answer' }, { value: 'end', label: 'Once all are answered' }, { value: 'none', label: 'Not here', hint: 'A first call they’ll come back to, or a test.' }])}
-<div class="fields two">${text(name('tries'), 'Tries per question', panel.tries ?? 3, { type: 'number', min: 0, max: 10, hint: '0 for as many as they like.' })}<div class="v-form step-hints">${toggle(name('hints'), 'They can see the hints', panel.hints !== false)}</div></div>`;
+<div class="fields two">${text(name('tries'), 'Tries per question', panel.tries ?? 3, { type: 'number', min: 0, max: 10, hint: '0 for as many as they like.' })}<div class="v-form step-hints">${toggle(name('hints'), 'They can see the hints', panel.hints !== false)}</div></div>
+<div data-show-when="${name('feedback')}=each">${choose(name('next'), 'Which question comes next', panel.next || 'order', NEXT_CHOICES)}</div>`;
   }
   if (panel.type === 'embed') return text(name('url'), 'Its address', panel.url, { type: 'url', placeholder: 'https://', hint: 'It has to allow being shown inside another page.' });
   if (panel.type === 'reading') return `<p class="v-note">The reading: ${esc(panel.document?.title || (doc.files || []).find((file) => file.ref === panel.file_ref)?.name || 'no PDF yet')}.</p><div data-say-box>${locked ? '' : dropZone({ id: `reading-file-${panel.id}`, label: panel.file_ref || panel.document ? 'Drop another PDF to replace it' : 'Drop a PDF here', accept: '.pdf,application/pdf', upload: `POST courses/${code}/activities/${activityKey}/reading` })}${say()}</div>`;
@@ -766,6 +770,8 @@ ${['fill', 'short'].includes(item.type) ? text('accept', 'Accepted answers', (it
 ${item.type === 'open' ? `<p class="v-note">${esc(type.hint)}</p>` : ''}
 ${text('hints', 'Hints', (item.hints || []).join('\n'), { rows: 2, hint: 'One per line, shown one at a time. Optional.' })}
 ${text('explanation', 'Why, shown after they answer', item.explanation, { rows: 2 })}
+${text('steps', 'Worked solution, for the AI', (item.steps || []).map((step) => [step.does, step.gives, step.hint].filter((part, at) => part || at < (step.hint ? 3 : step.gives ? 2 : 1)).join(' => ')).join('\n'), { rows: 3, hint: 'One step per line: what to do => what it comes to. Learners never see it. The AI is told which step comes next and never what a step comes to, sees a step a learner has right, and is stopped from doing a step for them. Optional.', placeholder: 'Find a number both bottoms go into => 6' })}
+${text('wrong', 'Common wrong answers, for the AI', (item.wrong || []).map((entry) => `${entry.answer} => ${entry.shows}`).join('\n'), { rows: 2, hint: 'One per line: the wrong answer => what it shows. When a learner gives one, the AI is told what it shows, so it can help them see it. Optional.', placeholder: '2/5 => They added the tops and added the bottoms' })}
 <div class="actions"><button class="v-btn" type="submit">Save</button></div>` : `<p class="v-note">${esc(item.prompt)}</p><p class="notice">This kind of question comes from its package and stays as it is here.</p>`}
 </form>
 <div class="actions q-move">
@@ -808,6 +814,12 @@ function itemFrom(body, held) {
   const lines = (value) => String(value ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
   const item = { ...held, prompt, hints: lines(body.hints).slice(0, 5), explanation: clean(body.explanation, 2000) };
   if (!item.explanation) delete item.explanation;
+  // "what to do => what it comes to" and "the wrong answer => what it shows", one a line; a form that sends neither field leaves them as they were.
+  const parts = (row) => row.split('=>').map((part) => part.trim());
+  if (body.steps !== undefined) item.steps = lines(body.steps).map(parts).map(([does, gives, hint]) => ({ does, ...(gives ? { gives } : {}), ...(hint ? { hint } : {}) }));
+  if (body.wrong !== undefined) item.wrong = lines(body.wrong).map(parts).filter(([answer, shows]) => answer && shows).map(([answer, ...shows]) => ({ answer, shows: shows.join(' => '), ...(held.wrong?.find((entry) => entry.answer === answer)?.misconception ? { misconception: held.wrong.find((entry) => entry.answer === answer).misconception } : {}) }));
+  if (!item.steps?.length) delete item.steps;
+  if (!item.wrong?.length) delete item.wrong;
   if (['single', 'multiple'].includes(held.type)) {
     const rows = lines(body.choices).map((line, i) => ({ id: String.fromCharCode(97 + i), right: line.startsWith('*'), text: line.replace(/^\*\s*/, '') }));
     if (rows.length < 2) throw refused('Give at least two choices, one per line.');
@@ -844,7 +856,9 @@ const panelFrom = (body, held, doc, title) => {
     const sets = doc.question_sets ||= [];
     let ref = panel.set_ref;
     if (!sets.some((set) => set.ref === ref)) { ref = newRef(title, new Set(sets.map((set) => set.ref))); sets.push({ ref, title, items: [] }); }
-    return { ...same, id: same.id || 'questions', type: 'questions', title: same.title ?? null, set_ref: ref, feedback: ['each', 'end', 'none'].includes(panel.feedback) ? panel.feedback : 'each', tries: Number.isInteger(panel.tries) ? Math.min(10, Math.max(0, panel.tries)) : 3, hints: panel.hints !== false, ai_sees: same.ai_sees || 'question' };
+    const kept = Object.fromEntries(Object.entries(same).filter(([name]) => name !== 'next'));
+    const feedback = ['each', 'end', 'none'].includes(panel.feedback) ? panel.feedback : 'each';
+    return { ...kept, id: same.id || 'questions', type: 'questions', title: same.title ?? null, set_ref: ref, feedback, tries: Number.isInteger(panel.tries) ? Math.min(10, Math.max(0, panel.tries)) : 3, hints: panel.hints !== false, ...(panel.next === 'chosen' && feedback === 'each' ? { next: 'chosen' } : {}), ai_sees: same.ai_sees || 'question' };
   }
   if (kind === 'writing') {
     const rubric = String(panel.rubric_lines ?? '').split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 12).map((line) => { const at = line.indexOf(':'); return at > 0 ? { criterion: line.slice(0, at).trim(), description: line.slice(at + 1).trim() } : { criterion: line, description: '' }; });

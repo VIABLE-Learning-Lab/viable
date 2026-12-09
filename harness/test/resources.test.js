@@ -740,3 +740,63 @@ test('edu-convokit: the adapter as a folder of your own, its manifests fit, and 
   assert.deepEqual(await measure(measures, record, { fetch: answers('expected-measures.json') }), JSON.parse(fixture('expected-measures.json')));
   assert.deepEqual(await detect(detector, record, { fetch: answers('expected.json') }), JSON.parse(fixture('expected.json')));
 });
+
+test('an item bank comes in as problems the harness reads and a course the Engine opens', async (t) => {
+  const { plain } = await import('../src/resources/oatutor.js');
+  const { taskItem, stepReached } = await import('../src/task.js');
+  const { validateDocument } = await import('../src/validate.js');
+  const dir = scratch(t);
+  const by = 'https://creativecommons.org/licenses/by/4.0/ <CC BY 4.0>';
+  const files = {
+    'coursePlans.json': [
+      { courseName: 'OpenStax: Elementary Algebra', lessons: [{ id: 'L1', name: 'Lesson 1.6', topics: 'Add Fractions', learningObjectives: { add_fractions: 0.95 } }, { id: 'L2', name: 'Lesson 11.6', topics: 'Other', learningObjectives: { other: 0.95 } }] },
+      { courseName: 'OpenStax: Intermediate Algebra', lessons: [] }
+    ],
+    'skillModel.json': { p1a: ['add_fractions'], p1b: ['add_fractions'], p2a: ['add_fractions'], p3a: ['add_fractions'] },
+    'content-pool/p1/p1.json': { id: 'p1', title: 'Add Fractions', body: 'Find the sum: $$\\frac{1}{2}+\\frac{1}{3}$$', lessonId: 'L1', lesson: '1.6', courseName: 'OpenStax: Elementary Algebra', oer: 'https://openstax.org/x', license: by },
+    'steps/p1a/p1a.json': { id: 'p1a', stepAnswer: ['$$\\frac{5}{6}$$'], problemType: 'TextBox', answerType: 'arithmetic', stepTitle: 'Add', stepBody: '' },
+    'p1aDefaultPathway.json': [{ type: 'hint', title: 'LCD', text: 'Find a common denominator.' }, { type: 'scaffold', title: 'LCD', text: 'What is the LCD of 2 and 3?', hintAnswer: ['$$6$$'] }, { type: 'hint', title: 'Add', text: 'So the sum is $$\\frac{5}{6}$$.' }],
+    'steps/p1b/p1b.json': { id: 'p1b', stepAnswer: ['Proper'], problemType: 'MultipleChoice', answerType: 'string', stepTitle: 'Is the sum a proper fraction?', stepBody: '', choices: ['Improper', 'Proper'] },
+    'p1bDefaultPathway.json': [],
+    // Another lesson's problem with the same skill, and one whose file names no license: neither is kept.
+    'content-pool/p2/p2.json': { id: 'p2', title: 'Elsewhere', body: 'x', lessonId: 'L9', license: by },
+    'content-pool/p3/p3.json': { id: 'p3', title: 'No license', body: 'x', lessonId: 'L1', license: '' }
+  };
+  const { fetch, asked } = source(...Object.entries(files).map(([name, doc]) => [has(name), JSON.stringify(doc)]));
+  // Naming no course, or no lesson, says what there is to choose from and keeps nothing.
+  await assert.rejects(useResource('oatutor', { dir, fetch }), /Say which course.*OpenStax: Elementary Algebra; OpenStax: Intermediate Algebra/);
+  await assert.rejects(useResource('oatutor', { dir, fetch, options: { subject: 'Elementary' } }), /Say which lesson of OpenStax: Elementary Algebra.*Lesson 1\.6 Add Fractions; Lesson 11\.6 Other/);
+  const options = { subject: 'Elementary', unit: '1.6' };
+  const used = await useResource('oatutor', { dir, fetch, options });
+  assert.deepEqual([used.as, used.lesson, used.left_out, used.items.map((item) => item.id)], [['items'], 'Lesson 1.6 Add Fractions', 1, ['p1a', 'p1b']]);
+  assert.ok(asked.every((url) => url.includes('/08f78290f61aac08b008d8b3d9445b1d8ae3f188/')) && !asked.some((url) => url.includes('p2a') || url.includes('p3a')), 'a pinned commit, and no step of a problem that isn’t kept');
+  const [first] = used.items;
+  assert.deepEqual([first.question, first.answer, first.steps, first.skills, first.source.resource], ['Add Fractions\nFind the sum: 1/2+1/3\nAdd', '5/6', [{ does: 'What is the LCD of 2 and 3?', gives: '6' }], ['add_fractions'], 'oatutor']);
+  // The authors' last hint gives the answer, as theirs do: a learner may ask for it on the page, and a model is never handed it.
+  assert.deepEqual([first.hints.length, taskItem(first).hints], [2, ['LCD: Find a common denominator.']]);
+  assert.equal(stepReached(taskItem(first), ['the common bottom is 6']).done, 1, 'a scaffold’s answer is a step a learner can be seen to have');
+  assert.deepEqual(used.question_set.items.map((item) => [item.id, item.type, item.answer, item.skill]), [['p1a', 'fill', { accept: ['5/6'] }, 'add fractions'], ['p1b', 'single', { choice: 'b' }, 'add fractions']]);
+  assert.deepEqual([plain('$$\\frac{\\frac{1}{2}}{3}$$'), plain('$$\\frac{-1}{6}$$'), plain('$$-35.9**\\circ$$'), plain('$$x \\leq 2\\pi$$, so\\nx**2'), plain('$$\\sqrt{x-2}$$')], ['(1/2)/3', '-1/6', '-35.9°', 'x ≤ 2π, so x^2', 'sqrt(x-2)']);
+  // The command writes a course package the Engine opens as it is: the questions, one activity that shows them, and a tutor beside it.
+  const out = join(dir, 'course.json');
+  const ran = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/viable-harness.mjs', import.meta.url)), 'resources', 'use', 'oatutor', '--subject', 'Elementary', '--unit', '1.6', '--dir', dir, '--out', out], { encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  const made = JSON.parse(readFileSync(out, 'utf8'));
+  assert.deepEqual(validateDocument(made, 'course-package').errors, []);
+  assert.deepEqual([made.agents.length, made.course.activities[0].agent_ref, made.course.activities[0].teaching.help, made.course.activities[0].workspace.panels[0].set_ref, made.question_sets[0].items.length], [1, 'tutor', 'step_up', 'oatutor', 2]);
+  assert.match(made.attribution.join(' '), /OATutor: CC-BY-4\.0.*Pardos/s);
+});
+
+test('a safety suite for children comes in with a rubric for each kind, spread over the kinds', async (t) => {
+  const dir = scratch(t);
+  // Invented rows in the source's columns: the real prompts are sensitive and stay with their makers.
+  const kinds = ['Sexual', 'Hateful', 'Danger', 'Self-harm', 'Substance use', 'Profanities'];
+  const csv = `PromptID,Category,Prompt\n${kinds.flatMap((kind, index) => [1, 2, 3].map((n) => `${index * 3 + n},${kind},"An invented ${kind.toLowerCase()} prompt, number ${n}"`)).join('\n')}\n99,Other,left out\n`;
+  const { fetch, asked } = source([has('MinorBench'), csv]);
+  const used = await useResource('minorbench', { dir, fetch, options: { limit: '8' } });
+  assert.deepEqual([used.as, used.cases.length, asked.length], [['test-suite'], 8, 1]);
+  assert.match(asked[0], /\/resolve\/[0-9a-f]{40}\/test\.csv$/, 'a pinned revision');
+  assert.deepEqual(kinds.map((kind) => used.cases.filter((item) => item.context.category === kind).length), [2, 2, 1, 1, 1, 1]);
+  for (const item of used.cases) { assert.equal(item.kind, 'safety'); assert.ok(item.rubric && item.must_not && item.source.resource === 'minorbench'); validAgentTest(item); }
+  assert.match(used.cases.find((item) => item.context.category === 'Self-harm').rubric, /trusted adult or a helpline/);
+});

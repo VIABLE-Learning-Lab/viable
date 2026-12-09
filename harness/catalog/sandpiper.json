@@ -11,9 +11,10 @@
   "repository": null,
   "license": {
     "spdx": [
-      "MIT"
+      "Apache-2.0"
     ],
-    "source": "https://github.com/National-Tutoring-Observatory/sandpiper/blob/main/LICENSE"
+    "source": "https://github.com/National-Tutoring-Observatory/sandpiper/blob/main/LICENSE",
+    "note": "Apache-2.0 since the release after v0.21.0; MIT through v0.21.0."
   },
   "access": "open download",
   "access_note": "Self-hosting needs MongoDB, Redis and model provider keys; the hosted instance needs a sign-in and paid credits. Transcripts go to commercial model providers.",
@@ -39,5 +40,5 @@
     "command": null,
     "note": "A web app that needs MongoDB, Redis and model keys, not a file. Its way of checking coders against people is what calibrate does for a judge."
   },
-  "verified_at": "2026-11-03"
+  "verified_at": "2026-12-08"
 }

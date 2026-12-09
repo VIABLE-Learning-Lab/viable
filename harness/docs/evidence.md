@@ -112,7 +112,7 @@ be chance.
 ## What holds with no model
 
 <p align="center">
-  <img src="../../docs/images/scorecard.svg" width="100%" alt="The scorecard at a glance. Eight guarantees hold on 4,439 checks, among them that a learner's words never enter what the model is told, that an answer key reaches only the reviewer, and that a reply stating the key is stopped by code. On the test half of each set, the rules read 83 percent of 150 English messages as labelled, review finds 87 percent of 53 planted problems with no false alarm, code names the procedure behind 70 percent of 80 wrong answers, and rules decide the step a turn requires on 90 percent of 345 turns.">
+  <img src="../../docs/images/scorecard.svg" width="100%" alt="The scorecard at a glance. Eight guarantees hold on 4,439 checks, among them that a learner's words never enter what the model is told, that an answer key reaches only the reviewer, and that a reply stating the key is stopped by code. On the test half of each set, the rules read 83 percent of 150 English messages as labelled, review finds 87 percent of 53 planted problems with no false alarm, code names the procedure behind 70 percent of 80 wrong answers, and rules decide the step a turn requires on 92 percent of 345 turns.">
 </p>
 
 Some of what the Harness promises doesn't depend on a model, and can be checked exactly. The scorecard runs on every
@@ -120,7 +120,7 @@ commit with no model and no key. It holds eight guarantees on 4,439 checks, such
 copied into what the model is told, and that an answer key reaches the reviewer and never the model that writes the
 reply. It also scores five things code does, on cases set aside for testing: the rules read 83% of 150 learner
 messages as labelled, `review` finds 87% of 53 planted problems with no false alarm, code names the procedure behind
-70% of 80 wrong answers, decides the step a turn requires on 90% of 345 turns, and sees a right answer on 18 of 20
+70% of 80 wrong answers, decides the step a turn requires on 92% of 345 turns, and sees a right answer on 18 of 20
 turns.
 
 [The scorecard](scorecard.md)

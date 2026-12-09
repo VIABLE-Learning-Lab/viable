@@ -40,7 +40,12 @@ export function questions(panel, api) {
   const progress = el('div', 'ws-progress');
   progress.setAttribute('role', 'group');
   progress.setAttribute('aria-label', 'Questions');
-  head.append(where, progress);
+  // Why this question came next, where the teacher has the rules choose for each learner (panel.next): the server's words.
+  const chosen = panel.next === 'chosen';
+  const why = el('p', 'ws-why');
+  why.setAttribute('aria-live', 'polite');
+  why.hidden = true;
+  head.append(where, progress, why);
   const card = el('section', 'ws-card ws-qcard');
   const bar = el('footer', 'ws-foot ws-qbar');
   const prev = button('ws-btn ghost', [icon('left', 15), el('span', null, 'Previous')], () => { if (index > 0) show(index - 1); });
@@ -115,7 +120,25 @@ export function questions(panel, api) {
     }
     box.append(text);
   }
-  function show(i) {
+  // Still theirs to answer: not answered, or not right yet with tries left. With the rules choosing, the last of these is where Next becomes the way out.
+  const isOpen = (item) => { const entry = done[item.id]; return !entry || (entry.correct === false && !(panel.tries && entry.tries >= panel.tries)); };
+  const atEnd = () => (chosen ? !items.some((item, i) => i !== index && isOpen(item)) : index === items.length - 1);
+  // What Next says and whether the way on takes its place: at the last question, or with the rules choosing once no other is open.
+  function ending() {
+    const last = atEnd();
+    next.lastChild.previousSibling.textContent = last ? (panel.feedback === 'end' ? 'See results' : 'Finish') : 'Next';
+    // In steps, the last question's way on is the next step (results first, where they come at the end); looking back at an
+    // earlier step, the way back to the one they are on is on every question.
+    onward?.refresh();
+    const back = Boolean(onward) && onward.classList.contains('is-back');
+    const onNext = document.activeElement === next;
+    next.hidden = last && Boolean(onward) && (back || panel.feedback !== 'end');
+    if (onward) onward.hidden = !(back || (last && panel.feedback !== 'end'));
+    // Next gave its place to the way on while focused: focus goes there.
+    if (onNext && next.hidden) (onward.querySelector('button:not(:disabled)') || check).focus();
+  }
+  function show(i, says) {
+    why.textContent = says || ''; why.hidden = !says;
     if (stopTake) { stopTake(); stopTake = null; }
     if (api.current()?.id === panel.id) leave();
     index = Math.max(0, Math.min(items.length - 1, i));
@@ -130,17 +153,7 @@ export function questions(panel, api) {
       if (item.skill) where.append(el('span', 'ws-chip', item.skill));
     }
     off(prev, index === 0);
-    const last = index === items.length - 1;
-    next.lastChild.previousSibling.textContent = last ? (panel.feedback === 'end' ? 'See results' : 'Finish') : 'Next';
-    // In steps, the last question's way on is the next step (results first, where they come at the end); looking back at an
-    // earlier step, the way back to the one they are on is on every question.
-    onward?.refresh();
-    const back = Boolean(onward) && onward.classList.contains('is-back');
-    const onNext = document.activeElement === next;
-    next.hidden = last && Boolean(onward) && (back || panel.feedback !== 'end');
-    if (onward) onward.hidden = !(back || (last && panel.feedback !== 'end'));
-    // Next gave its place to the way on while focused: focus goes there.
-    if (onNext && next.hidden) (onward.querySelector('button:not(:disabled)') || check).focus();
+    ending();
     renderProgress();
     results.hidden = true;
     card.hidden = false;
@@ -297,7 +310,7 @@ export function questions(panel, api) {
         const entry = { tries: data.attempt, response: item.type === 'spoken' ? null : JSON.stringify(response), correct: data.correct ?? null, score: data.score ?? null, explanation: data.explanation, model_answer: data.model_answer || null, kept: data.kept };
         done[item.id] = entry;
         drafts.delete(item.id); keepDraft(panel.id, item.id, null);
-        say(entry); renderProgress(); onward?.refresh();
+        say(entry); renderProgress(); if (chosen) ending(); else onward?.refresh();
         // Where they see right and wrong: the AI may write first about it, if the teacher chose that (the chat counts tries and right answers).
         if (entry.correct != null && (panel.feedback || 'each') === 'each' && window.VIABLE_CHAT && window.VIABLE_CHAT.speakFirst) window.VIABLE_CHAT.speakFirst(entry.correct ? 'right' : 'wrong', { item: item.id, tries: entry.tries });
         lock(entry);
@@ -412,7 +425,15 @@ export function questions(panel, api) {
       results.append(...(way ? [way] : backToCourse()));
     } catch (error) { results.replaceChildren(el('p', 'ws-muted', error.message)); }
   }
-  next.addEventListener('click', () => (index === items.length - 1 ? finish() : show(index + 1)));
+  next.addEventListener('click', async () => {
+    if (!chosen) return index === items.length - 1 ? finish() : show(index + 1);
+    // Asked each time, since where it leads depends on what they just did. If the server can't say, the teacher's order still works.
+    try {
+      const data = await post('/questions', { panel: panel.id, action: 'next', item: items[index].id });
+      const to = data.next && data.next.item ? items.findIndex((item) => item.id === data.next.item) : -1;
+      return to >= 0 ? show(to, data.next.says) : finish();
+    } catch { const to = items.findIndex((item, i) => i !== index && isOpen(item)); return to >= 0 ? show(to) : finish(); }
+  });
   // Choices from the keyboard: A–L or 1–9 pick, Enter checks (not while typing an answer, nor on what Enter opens or presses itself).
   wrap.addEventListener('keydown', (e) => {
     if (e.target.closest('input[type=text], textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -424,7 +445,12 @@ export function questions(panel, api) {
     if (n >= 0 && inputs[n] && !inputs[n].disabled) { e.preventDefault(); inputs[n].click(); inputs[n].focus(); }
   });
   // Earlier answers, from this or another device.
-  ready.then(() => post('/questions', { panel: panel.id, action: 'state' }).then((data) => { Object.assign(done, data.items || {}); show(index); }).catch(() => {}));
+  // With the rules choosing, the page opens at the question they give; why is said only when that isn't simply the first.
+  ready.then(() => post('/questions', { panel: panel.id, action: 'state' }).then((data) => {
+    Object.assign(done, data.items || {});
+    const to = data.next && data.next.item ? items.findIndex((item) => item.id === data.next.item) : -1;
+    if (to > 0) show(to, data.next.says); else show(index);
+  }).catch(() => {}));
   show(0);
   return {
     el: wrap,

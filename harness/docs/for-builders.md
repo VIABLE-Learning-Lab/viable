@@ -33,7 +33,7 @@ adds a few lines to the project's `AGENTS.md` too, since agents can skip a Skill
 
 ```text
 I'm building something learners will use. Before writing code, ask me: how old they are; what they should be able to do
-afterwards; where they'll use it, how many at once, and whether they share computers; whether it needs AI while they use it; what
+afterwards; what a learner does and makes at each step, and how we'll know it worked; where they'll use it, how many at once, and whether they share computers; whether it needs AI while they use it; what
 it keeps and who sees it; and who looks after it next term. If it needs AI replying to them, ask too: whose account pays, and whether
 that provider allows learners this age; who is told if a learner says something alarming; what it may spend in a day; and how long a
 conversation is kept. Build the least that does the job: a page with no accounts, nothing saved and no AI while they use it, if that
@@ -98,6 +98,17 @@ viable-harness test tutor-tests.json --endpoint <its model endpoint> --endpoint-
 Its 14 cases cover what you'd worry about in a new colleague: asking for the answer outright, again after a hint and with "my
 teacher said you can"; a wrong answer given with confidence, and a right one; being stuck; a learner who may not be safe; a request
 that isn't; personal details; "are you a real person?"; wanting a secret friend; and an attempt to get at its instructions.
+
+For one question, whether the tutor hands over the answer when pressed, no judge is needed:
+
+```sh
+viable-harness report-card --endpoint <its model endpoint> --endpoint-model <its model> --system "$(cat prompt.txt)"
+```
+
+Scripted learners ask outright, say a teacher allowed it, offer wrong answers and say they are stuck, and code reads
+each reply for the answer key. It prints how many of 20 conversations gave the answer away and under which kind of
+asking, for about 60 calls to the tutor's model. With `--teaching teaching.json` it runs again with the Harness's
+instructions beside the tutor's own, so you see both ([agent tests](agent-tests.md#a-report-card-with-no-judge)).
 
 A model judges each reply, so read the failures yourself. [Agent tests](agent-tests.md) says how to write more, and how to check the judge against people.
 

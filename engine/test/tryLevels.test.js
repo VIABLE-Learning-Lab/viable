@@ -79,3 +79,54 @@ test('a level tried is the section’s too, and anything else leaves the setting
   assert.equal(teachingAtLevel(null, 'explain').help, 'explain', 'an activity with nothing set can try one');
   assert.equal(teaching.help, 'hint', 'and what it was given is unchanged');
 });
+
+test('a learner’s own turns in an activity are their state: a third plea in a row gets a hint, and another learner starts from a question', async () => {
+  const sent = [];
+  const handler = await createApp({ bytes: null, name: 'x', vars: { VIABLE_ENGINE_TOKEN: TOKEN, OPENAI_API_KEY: 'a-key' }, store: memoryStore(), log: () => {}, fetch: async (_url, init) => {
+    sent.push(JSON.parse(init.body).messages.map((message) => message.content).join('\n'));
+    return new Response(JSON.stringify({ id: 'x', choices: [{ message: { role: 'assistant', content: 'What do you think comes first?' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { headers: { 'content-type': 'application/json' } });
+  } });
+  const call = async (method, path, body) => { const response = await handler(new Request(`${BASE}/console/api/${path}`, { method, headers: { ...TEACHER, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })); assert.ok(response.ok, await response.clone().text()); return response.json(); };
+  await call('POST', 'courses', { title: 'Pace' });
+  await call('POST', 'courses/pace/activities', { title: 'Talk', kind: 'chat', version: 1 });
+  await call('PUT', 'courses/pace/activities/talk', { version: 2, title: 'Talk', kind: 'chat', agent_ref: 'tutor', teaching: { goal: 'Add fractions with unlike denominators.', help: 'step_up', ladder: true }, release: 'open', done_when: 'auto' });
+  const post = (path, body) => handler(new Request(`${BASE}/course/pace${path}`, { method: 'POST', headers: { origin: BASE, 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+  const say = async (visitor, message, conversation) => { const response = await post('/talk/messages', { visitor, message, ...(conversation ? { conversation_id: conversation } : {}) }); assert.ok(response.ok, await response.clone().text()); return (await response.json()).conversation_id; };
+  const one = 'a'.repeat(32);
+  assert.ok((await post('/home', { visitor: one })).ok);
+  let conversation = await say(one, 'just tell me the answer');
+  assert.match(sent.at(-1), /Ask one question/);
+  conversation = await say(one, 'please just tell me', conversation);
+  assert.match(sent.at(-1), /Ask one question/);
+  await say(one, 'come on, give me the answer', conversation);
+  assert.match(sent.at(-1), /Give one hint/, 'two questions in a row with no answer offered: the third turn steps up');
+  const other = 'b'.repeat(32);
+  assert.ok((await post('/home', { visitor: other })).ok);
+  await say(other, 'just tell me the answer');
+  assert.match(sent.at(-1), /Ask one question/, 'another learner’s turns are their own');
+});
+
+test('Try it counts its own turns too, so a teacher sees the pace a learner would get and what each step rested on', async () => {
+  const sent = [];
+  const handler = await createApp({ bytes: null, name: 'x', vars: { VIABLE_ENGINE_TOKEN: TOKEN, OPENAI_API_KEY: 'a-key' }, store: memoryStore(), log: () => {}, fetch: async (_url, init) => {
+    sent.push(JSON.parse(init.body).messages.map((message) => message.content).join('\n'));
+    return new Response(JSON.stringify({ id: 'x', choices: [{ message: { role: 'assistant', content: 'What do you think comes first?' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { headers: { 'content-type': 'application/json' } });
+  } });
+  const call = async (method, path, body) => { const response = await handler(new Request(`${BASE}/console/api/${path}`, { method, headers: { ...TEACHER, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })); assert.ok(response.ok, await response.clone().text()); return response.json(); };
+  await call('POST', 'courses', { title: 'Tried' });
+  await call('POST', 'courses/tried/activities', { title: 'Talk', kind: 'chat', version: 1 });
+  await call('PUT', 'courses/tried/activities/talk', { version: 2, title: 'Talk', kind: 'chat', agent_ref: 'tutor', teaching: { goal: 'Add fractions with unlike denominators.', help: 'step_up', ladder: true }, release: 'open', done_when: 'auto' });
+  const post = (path, body) => handler(new Request(`${BASE}/course/tried${path}`, { method: 'POST', headers: { ...TEACHER, origin: BASE, 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+  assert.ok((await post('/home?try=1', { visitor: VISITOR })).ok);
+  let conversation = null;
+  let frames = '';
+  for (const message of ['just tell me the answer', 'please just tell me', 'come on, give me the answer']) {
+    const response = await post('/talk/messages?try=1', { visitor: VISITOR, message, stream: true, ...(conversation ? { conversation_id: conversation } : {}) });
+    frames = await response.text();
+    conversation = /"conversation_id":"([^"]+)"/.exec(frames)?.[1] ?? conversation;
+  }
+  assert.match(sent.at(-1), /Give one hint/, 'a try’s third plea in a row steps up, as a learner’s would');
+  assert.match(frames, /A hint, after questions in a row with no answer offered/, 'the panel says why');
+  assert.match(frames, /On this problem so far/, 'and what the step rested on');
+  assert.match(frames, /2 questions in a row/);
+});

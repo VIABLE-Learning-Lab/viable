@@ -152,7 +152,7 @@ minutes. The harness doesn't price calls: cost is always 0.
 For a host that keeps its own harness, assistant or agent SDK:
 
 - **An MCP server.** `viable-harness mcp` serves its tools over stdio: `check_reply`, `prepare_task`,
-  `teaching_instructions`, `find_misconceptions`, `find_guidance`, `find_designs`, `compute_measures`,
+  `teaching_instructions`, `find_misconceptions`, `find_guidance`, `find_designs`, `next_item`, `compute_measures`,
   `validate_document`, `draft_tests`, `calibrate_judge`, `suggest_changes`, `list_components` and
   `find_public_goods`; `viable-engine mcp` adds `run_agent` and `run_agent_tests`. A client starts it as
   `node /path/to/viable/harness/bin/viable-harness.mjs mcp`, with `OPENAI_BASE_URL` and

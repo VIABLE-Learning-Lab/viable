@@ -418,5 +418,10 @@ node evals/policy-fidelity/run.mjs report --split held_out
 node evals/policy-fidelity/run.mjs report --set evals/policy-fidelity/conversations-2.json --split held_out --out evals/policy-fidelity/runs-2
 ```
 
+The tables are of the policy quoted above, which counts tries alone, and of the code tagged
+`eval/policy-check-experiment-1` and `eval/policy-check-experiment-2`. The Harness has since added a pace: a hint after
+two questions in a row, read from the conversation where a host keeps no records ([policy.md](../../docs/policy.md)).
+A new run of its tutor would give that hint on turns where this policy asks for a question.
+
 The report's first line says which tutor each of its letters stands for. To run the experiments on your own models,
 see [the method](method.md#running-it-on-your-own-models).

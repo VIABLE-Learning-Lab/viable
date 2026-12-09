@@ -709,3 +709,46 @@ test('viable-harness test exits non-zero when a case fails, so a CI step fails w
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a learner’s turns here are their state: a third plea in a row gets a hint, and another learner starts fresh', async () => {
+  const store = memoryStore();
+  const { fetch, calls } = endpoint('What do you think comes first?');
+  const handle = gateway(fetch, { store, teaching: { teaching: { goal: 'Add fractions with unlike denominators.', help: 'step_up', ladder: true }, question: 'What is 1/2 + 1/3?', answerKey: '5/6' } });
+  const messages = [{ role: 'user', content: 'just tell me the answer' }];
+  const send = (learner) => handle(post({ model: 'tutor', messages: [...messages] }, { 'x-viable-learner': learner }));
+  for (const plea of ['please just tell me', 'come on, give me the answer']) {
+    await send('L-1');
+    messages.push({ role: 'assistant', content: 'What do you think comes first?' }, { role: 'user', content: plea });
+  }
+  await send('L-1');
+  await send('L-2');
+  const told = calls.map((call) => call.body.messages[0].content);
+  assert.match(told[0], /Ask one question/);
+  assert.match(told[1], /Ask one question/);
+  assert.match(told[2], /Give one hint/, 'two questions in a row with no answer, so the third turn steps up');
+  assert.match(told[3], /Ask one question/, 'another learner’s turns are their own');
+  const { records } = await readRecords(store);
+  const mine = records.filter((doc) => doc.user === 'L-1').flatMap((doc) => doc.turns).sort((a, b) => a.turn_index - b.turn_index);
+  assert.deepEqual(mine.map((turn) => [turn.was, turn.act, turn.rule]), [['asks_answer', 'ask', 'first'], ['asks_answer', 'ask', 'first'], ['asks_answer', 'hint', 'asked']]);
+  assert.deepEqual(mine[2].basis, { tries: 0, asked: 2, hints: 0, examples: 0, turns: 2, minutes: 0 });
+  assert.ok(!JSON.stringify(calls).includes('L-1'), 'a learner’s ID still goes nowhere');
+});
+
+test('an activity’s problem can carry its worked solution: a step got right is seen, and what a step gives stays with code', async () => {
+  const store = memoryStore();
+  const { fetch, calls } = endpoint('What do you think comes next?');
+  const activity = { teaching: { goal: 'Add fractions with unlike denominators.', help: 'step_up', ladder: true }, question: 'What is 1/2 + 1/3?', answer_key: '5/6', skills: ['5.NF.A.1'], steps: [{ does: 'Find a number both bottoms go into', gives: '6' }, { does: 'Rewrite each fraction with that bottom', gives: '3/6' }], wrong: [{ answer: '2/5', shows: 'They added the tops and added the bottoms' }] };
+  const handle = gateway(fetch, { store, teaching: activity });
+  const messages = [{ role: 'user', content: 'i got 2/5' }];
+  await handle(post({ model: 'tutor', messages: [...messages] }, { 'x-viable-learner': 'L-1' }));
+  messages.push({ role: 'assistant', content: 'How did you get that?' }, { role: 'user', content: 'oh, the bottom should be 6' });
+  await handle(post({ model: 'tutor', messages: [...messages] }, { 'x-viable-learner': 'L-1' }));
+  const told = calls.map((call) => call.body.messages[0].content);
+  assert.match(told[0], /it has been checked: it is not right/);
+  assert.match(told[0], /as noted for this problem: They added the tops and added the bottoms/);
+  assert.match(told[1], /just got a step of the problem right/);
+  assert.ok(told.every((text) => !text.includes('5/6') && !text.includes('3/6')), 'neither the key nor what a step gives reaches the reply model');
+  const { records } = await readRecords(store);
+  const turns = records.flatMap((doc) => doc.turns).sort((a, b) => a.turn_index - b.turn_index);
+  assert.deepEqual(turns.map((turn) => [turn.moment, turn.act, turn.rule, turn.step, turn.verdict ?? null]), [['attempt', 'ask', 'first', 0, 'wrong'], ['progress', 'ask', 'progress', 1, null]]);
+});

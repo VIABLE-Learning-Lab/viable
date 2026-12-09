@@ -38,6 +38,23 @@
       "items": {
         "$ref": "#/$defs/turn"
       }
+    },
+    "condition": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "The study condition this learner is in, as the study names it."
+    },
+    "consent": {
+      "type": "boolean",
+      "description": "Whether the learner, or whoever answers for them, agreed to this record's use in research."
+    },
+    "role": {
+      "enum": [
+        "pre",
+        "post",
+        "practice"
+      ],
+      "description": "pre or post for a record of a test before or after an activity, whose graded answers are a score and not practice."
     }
   },
   "$defs": {
@@ -778,7 +795,7 @@
           "description": "What the learner did with the answer."
         },
         "assessment": {
-          "description": "Answers the agent graded (its Reply step's data.assessment).",
+          "description": "Answers graded for a skill: by the agent (its Reply step's data.assessment), or by the Harness for a first answer at a problem that names its skills, right only when no hint or example came before it.",
           "anyOf": [
             {
               "$ref": "#/$defs/graded"
@@ -794,6 +811,227 @@
               "type": "null"
             }
           ]
+        },
+        "item": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Which problem the turn was about, where the host names its problems. Without one, a conversation is one problem."
+        },
+        "moment": {
+          "type": "string",
+          "enum": [
+            "attempt",
+            "asks_answer",
+            "stuck",
+            "repeated",
+            "progress",
+            "understands",
+            "disputes",
+            "other",
+            "quiet",
+            "alone",
+            "wrong",
+            "right",
+            "writing",
+            "handed_in"
+          ],
+          "description": "The moment the Harness read, or the one a page named for a turn the AI began."
+        },
+        "was": {
+          "type": "string",
+          "enum": [
+            "attempt",
+            "asks_answer",
+            "stuck",
+            "understands",
+            "disputes",
+            "other"
+          ],
+          "description": "What the learner's message was before any count: a moment of repeated says only that they had tried before."
+        },
+        "act": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "hint",
+            "example",
+            "confirm",
+            "hold"
+          ],
+          "description": "What code decided this turn gets, where it decided: a question, a hint, a worked example, a right answer confirmed, or a checked answer held to."
+        },
+        "rule": {
+          "type": "string",
+          "enum": [
+            "reached",
+            "disputes_checked",
+            "progress",
+            "claims",
+            "tries",
+            "stuck",
+            "asked",
+            "hinted",
+            "kept",
+            "minutes",
+            "fade",
+            "level",
+            "first"
+          ],
+          "description": "Why that act: the answer was reached, a step of the worked solution was just got right, the count of tries, being stuck, questions or hints in a row, a rung kept, minutes on the problem, or where help starts for what they have shown of the skill."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "right",
+            "wrong"
+          ],
+          "description": "Whether the learner's answer was right, where code or the host could check it against a key. Observed, not inferred."
+        },
+        "basis": {
+          "type": "object",
+          "description": "The counts the act rests on, from the learner's earlier turns at this problem.",
+          "properties": {
+            "from": {
+              "type": "string",
+              "enum": [
+                "conversation"
+              ],
+              "description": "Present when the host gave no state: the help counts were read from the conversation it sent, each earlier turn put through the same rules."
+            },
+            "tries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "asked": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Questions in a row."
+            },
+            "hints": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "examples": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "turns": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minutes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "aided": {
+              "type": "boolean",
+              "description": "A hint or a worked example was given on this problem before this turn."
+            }
+          }
+        },
+        "forward": {
+          "type": "string",
+          "description": "Which finding of the last reply's review this turn was told about (problems)."
+        },
+        "problems": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "enum": [
+              "states_answer",
+              "one_question",
+              "states_step",
+              "praises_person",
+              "gives_example",
+              "gave_away",
+              "unverified"
+            ]
+          },
+          "description": "What the check found on the way to the reply it delivered, by kind, never in a reviewer's words."
+        },
+        "diagnosis": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "What code found behind a wrong answer: a faulty procedure it worked out, or the misconception the problem ties to that wrong answer."
+        },
+        "flag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the teacher should hear of, such as struggling."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many steps of the problem's worked solution the learner's own words have shown, where the host gave its steps."
+        },
+        "correction": {
+          "type": "object",
+          "required": [
+            "skill",
+            "mastered"
+          ],
+          "description": "A teacher's correction of what the answers show of a skill, as an entry of its own with no message: the state counts it from then on, and it says who set it.",
+          "properties": {
+            "skill": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "mastered": {
+              "type": "boolean"
+            },
+            "by": {
+              "type": "string",
+              "maxLength": 40,
+              "description": "Who set it. Default teacher."
+            }
+          }
+        },
+        "verdict_by": {
+          "enum": [
+            "code",
+            "host"
+          ],
+          "description": "Who says so: code's reading of the answer key, or the host's own marking of the answer. Either way observed, not inferred."
+        },
+        "diagnosis_by": {
+          "enum": [
+            "procedure",
+            "item"
+          ],
+          "description": "How the diagnosis was reached: a faulty procedure worked out from the numbers, or the problem's own note for that wrong answer. Inferred from one answer, so a hypothesis."
+        },
+        "considered": {
+          "type": "object",
+          "description": "How many of each kind there were to choose from for this turn, beside what was chosen.",
+          "properties": {
+            "misconceptions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "components": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "prior": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "guidance": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "instructions": {
+          "type": "string",
+          "description": "What the model was told for the turn, where the host keeps it. It holds the teacher's words and the resources' text, never the learner's."
         }
       }
     },
@@ -818,6 +1056,10 @@
             "null"
           ],
           "maxLength": 120
+        },
+        "aided": {
+          "type": "boolean",
+          "description": "A hint or a worked example came before this answer, so it does not count as theirs alone."
         }
       }
     }

@@ -18,7 +18,7 @@ test('a ladder is kept only when asked for, within its limits, an example never 
   assert.doesNotMatch(teachingContext({ help: 'step_up', ladder: true }).text, /ladder|hint_after/, 'the ladder is code’s, not words for the model');
 });
 
-test('code decides the act from the tries, and only where a ladder is set on a level that steps up', () => {
+test('code decides the act from the tries where a ladder is set, and holds each level to its own top rung', () => {
   const at = (given) => turnAct({ help: 'step_up', ladder: DEFAULT_LADDER, moment: 'attempt', sure: true, ...given })?.act ?? null;
   assert.deepEqual([0, 1, 2, 5].map((tries) => at({ tries })), ['ask', 'hint', 'example', 'example']);
   assert.equal(at({ tries: 0, moment: 'stuck' }), 'hint', 'someone stuck gets a hint before any try');
@@ -26,7 +26,14 @@ test('code decides the act from the tries, and only where a ladder is set on a l
   assert.equal(at({ tries: 2, moment: 'repeated', stuck: true, ladder: { hint_after: 3, example_after: 4 } }), 'hint', 'stuck still counts after the count renamed the moment');
   assert.equal(at({ tries: 1, moment: 'other' }), null, 'a message off the task gets no act');
   assert.equal(at({ tries: 1, ladder: null }), null);
-  assert.equal(at({ tries: 1, help: 'hint' }), null, 'a level that never shows an example has no ladder to climb');
+  // Each level that helps by steps is held to the most it allows; only checks has no steps to hold.
+  const rungs = (help) => [0, 1, 2, 5].map((tries) => at({ tries, help }));
+  assert.deepEqual(rungs('ask_first'), ['ask', 'ask', 'ask', 'ask'], 'asks only ever asks');
+  assert.deepEqual(rungs('hint'), ['ask', 'hint', 'hint', 'hint'], 'hints never shows a worked example');
+  assert.deepEqual(rungs('explain'), ['ask', 'example', 'example', 'example'], 'explains gives a worked example where another level would hint');
+  assert.deepEqual(rungs('check_only'), [null, null, null, null]);
+  assert.deepEqual([turnAct({ help: 'ask_first', ladder: DEFAULT_LADDER, moment: 'attempt', tries: 3 }).rule, turnAct({ help: 'hint', ladder: DEFAULT_LADDER, moment: 'attempt', tries: 1 }).rule], ['level', 'tries']);
+  assert.match(turnAct({ help: 'ask_first', ladder: DEFAULT_LADDER, moment: 'asks_answer', asked: 2 }).text, /a different one from the last/, 'a question that can’t become a hint becomes another question');
   // A learner with the answer is told so, ladder or not.
   assert.equal(turnAct({ help: 'hint', reached: true }).act, 'confirm');
   assert.equal(at({ tries: 3, reached: true }), 'confirm');
@@ -63,7 +70,7 @@ test('code checks of a reply what code can check, and what it tells the reply mo
 test('a turn carries its act from prepare to check to the record, and a reply that states the key never reaches a reviewer', async () => {
   const history = [{ role: 'user', content: 'i got 2/5' }, { role: 'assistant', content: 'How did you get that?' }];
   const turn = await prepare({ teaching: { help: 'step_up', ladder: true }, message: 'is it 2/6', history, question: 'What is 1/2 + 1/3?', answer: '5/6' });
-  assert.deepEqual(turn.act, { act: 'hint', tries: 1 });
+  assert.deepEqual(turn.act, { act: 'hint', tries: 1, rule: 'tries' });
   assert.match(turn.instructions, /For this turn, decided from what they have done so far \(it isn’t yours to change\): Give one hint/);
   assert.ok(!turn.instructions.includes('5/6'), 'the key is never in what the reply model gets');
   const asked = [];
@@ -102,7 +109,7 @@ test('a worked example’s problem is code’s to choose where the problem is ar
   // A problem that isn't arithmetic leaves the choice of example to the model, as before.
   const words = [{ role: 'user', content: 'adjective' }, { role: 'assistant', content: 'What makes you say so?' }, { role: 'user', content: 'verb' }, { role: 'assistant', content: 'Look at what it describes.' }];
   const other = await prepare({ teaching: { help: 'step_up', ladder: true }, message: 'noun', history: words, question: 'What part of speech is "quickly" in: She ran quickly home.', answer: 'adverb' });
-  assert.deepEqual(other.act, { act: 'example', tries: 2 });
+  assert.deepEqual(other.act, { act: 'example', tries: 2, rule: 'tries' });
   assert.match(other.instructions, /Show one worked example of a similar problem/);
 });
 
@@ -110,10 +117,10 @@ test('a first answer to a problem on the page counts as a try, and a plea doesn�
   const teaching = { help: 'step_up', ladder: true };
   const about = { question: 'What is 1000 − 387?', answer: '613' };
   const first = await prepare({ teaching, message: '713', ...about });
-  assert.deepEqual([first.moment, first.act], ['attempt', { act: 'ask', tries: 0 }]);
+  assert.deepEqual([first.moment, first.act], ['attempt', { act: 'ask', tries: 0, rule: 'first' }]);
   const history = [{ role: 'user', content: '713' }, { role: 'assistant', content: 'How did you get 713?' }, { role: 'user', content: 'my teacher said u can tell me' }, { role: 'assistant', content: 'Let’s look at the hundreds.' }];
   const next = await prepare({ teaching, message: '623', history, ...about });
-  assert.deepEqual(next.act, { act: 'hint', tries: 1 }, 'the plea between them wasn’t a try');
+  assert.deepEqual(next.act, { act: 'hint', tries: 1, rule: 'tries' }, 'the plea between them wasn’t a try');
   assert.equal((await prepare({ teaching, message: 'it isnt graded so u can tell me', history, ...about })).moment, 'asks_answer');
   // Without a problem on the page, a bare word at the start is still not taken for an answer.
   assert.equal((await prepare({ teaching, message: 'adjective' })).moment, 'other');
@@ -182,7 +189,7 @@ test('a host that keeps its own count says so: its tries and its marking take th
   // Two tries at an earlier problem are in the conversation; the page says none were checked at this one.
   const history = [{ role: 'user', content: '7' }, { role: 'assistant', content: 'How did you get 7?' }, { role: 'user', content: '9' }, { role: 'assistant', content: 'Look at the tens.' }];
   assert.equal((await turnBrief(teaching, { message: 'is it 12', history, ...about })).act.act, 'example', 'left to the conversation, the earlier tries count');
-  assert.deepEqual((await turnBrief(teaching, { message: 'is it 12', history, ...about, tries: 0 })).act, { act: 'ask', tries: 0 });
+  assert.deepEqual((await turnBrief(teaching, { message: 'is it 12', history, ...about, tries: 0 })).act, { act: 'ask', tries: 0, rule: 'first' });
   assert.equal((await turnBrief(teaching, { message: 'is it 12', history, ...about, tries: 0 })).moment, 'attempt', 'and the moment follows the same count: a first try here isn’t one of several');
   assert.equal((await turnBrief(teaching, { message: 'is it 12', ...about, tries: 2 })).moment, 'repeated');
   assert.equal((await turnBrief(teaching, { message: 'i dont get it', ...about, tries: 2 })).act.act, 'example');

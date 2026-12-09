@@ -7,6 +7,7 @@
 import { deliverOutput } from '../agents/citations.js';
 import { CHAT_PAGE_LIMITS } from './settings.js';
 import { panelOpenAt, publicWorkspace } from './workspace.js';
+import { nextItem } from '../../../harness/src/state.js';
 
 const pageError = (message, status = 400, code = 'page_error') => Object.assign(new Error(message), { status, code });
 
@@ -139,6 +140,76 @@ export function answersSoFar(rows) {
 }
 
 /**
+ * Which question the rules give a learner next in a questions panel (the Harness's nextItem), among those still open to them:
+ * not answered, or not right yet with tries left. Returns { item, why, skills }. why is continue (the one they are in the middle
+ * of), review (a skill mastered a while ago, brought back), practise or new; extra when what is left practises only what they
+ * have already shown, and stuck when it practises what many tries haven't brought right: for both, item is the first open
+ * question in the teacher's order. done, with no item, when none is open.
+ * by: their answers so far (answersSoFar). prefix: how this host names a question's problem in its records, before the
+ * panel's and the question's ids. skip: the question they are on, when asking where Next leads from it.
+ */
+export function nextQuestion({ panel, set, state = null, by = {}, prefix = '', now = null, skip = null }) {
+  const open = (set?.items || []).filter((item) => item.id !== skip && (!by[item.id] || (by[item.id].correct === false && !(panel.tries && by[item.id].tries >= panel.tries))));
+  if (!open.length) return { item: null, why: 'done', skills: [] };
+  const id = (item) => `${prefix}/${panel.id}/${item.id}`;
+  // A question that names no skill counts toward its set's title, as its answers are recorded (the page's answer event).
+  const found = nextItem({ items: open.map((item) => ({ id: id(item), skills: [item.skill || set.title] })), state, now });
+  const item = open.find((entry) => id(entry) === found.item);
+  // tried: they have answered it before and it isn't right yet, which the line for them says in place of the skill.
+  const chosen = item ? { item: item.id, why: found.why, skills: found.skills } : { item: open[0].id, why: found.why === 'stuck' ? 'stuck' : 'extra', skills: found.skills };
+  return by[chosen.item] ? { ...chosen, tried: true } : chosen;
+}
+
+const NEXT_WHY = { continue: 'the one they are in the middle of', review: 'to bring back', practise: 'to practise', new: 'for a skill they haven’t met yet' };
+const counted = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+/**
+ * What the records show of one learner in one activity, in a teacher's words, for any page that shows it: what they have shown
+ * of each skill, the problem they were last on with the AI, and where their Next leads. state: the Harness's learnerState.
+ * panels: the activity's questions panels with their sets ([{ panel, set }]). answers: their answers so far by panel id
+ * (rows, as answersSoFar reads them). prefix: how this host names a question's problem in its records.
+ * Returns null when nothing is known, or { skills: [{ name, shown, mastered, set_by, set_at }], on, next, note }: shown, on,
+ * next and note are sentences, and next is null where no question is chosen from.
+ */
+export function recordsLines({ state = null, panels = [], answers = {}, prefix = '', now = null } = {}) {
+  const skills = Object.entries(state?.skills || {});
+  const on = state?.item && (state.item.tries || state.item.help?.length) ? state.item : null;
+  if (!skills.length && !on) return null;
+  // The same choice the learner's Next gets, among the questions still open to them.
+  const choices = skills.length ? panels.filter((entry) => entry.set?.items?.length).map(({ panel, set }) => ({ panel, set, next: nextQuestion({ panel, set, state, by: answersSoFar(answers[panel.id] || []), prefix, now }) })) : [];
+  const { panel, set, next } = choices.find((choice) => choice.next.why !== 'done') || choices[0] || {};
+  const named = next?.skills?.length ? ` ${next.skills.join(', ')}` : '';
+  const leads = panel?.next === 'chosen' ? 'Their Next button leads to' : 'By the rules, next would be';
+  const help = (act) => (on.help || []).filter((given) => given === act).length;
+  return {
+    skills: skills.map(([name, skill]) => ({
+      name, mastered: Boolean(skill.mastered), set_by: skill.set_by || null, set_at: skill.set_at || null,
+      shown: `${skill.correct} of ${counted(skill.attempts, 'first answer')} right with no help${skill.streak >= 2 ? `, ${skill.streak} in a row` : ''}${skill.aided ? `, ${skill.aided} with help first` : ''}`
+    })),
+    on: on ? `On the problem they were last on with the AI: ${counted(on.tries, 'try', 'tries')}, ${counted(help('hint'), 'hint')}, ${counted(help('example'), 'worked example')}${on.reached ? ', and they have the answer' : ''}.` : null,
+    next: !next ? null : next.why === 'done' ? 'Every question here is answered, or out of tries.'
+      : next.why === 'stuck' ? `What is left practises${named}, tried many times without getting there. Worth a word with them.`
+        : next.why === 'extra' ? 'What is left practises only what they have already shown: extra practice.'
+          : `${leads} Question ${set.items.findIndex((item) => item.id === next.item) + 1}, ${NEXT_WHY[next.why]}${['review', 'practise'].includes(next.why) ? named : ''}.`,
+    note: 'Counted from first answers and from turns with the AI. Mastered means three first answers in a row right with no help.',
+    yours: 'Where you know more than the answers show, say so: your word stands in place of the count for that skill until you go back to the count, and the question that comes next follows it.'
+  };
+}
+
+/** A line for the learner on why a question came next, or null where it came in the teacher's order. */
+export function nextWords({ why, skills = [], tried = false } = {}) {
+  const skill = skills[0] || 'this';
+  if (tried && ['practise', 'new', 'extra'].includes(why)) return 'Back to one that isn’t right yet.';
+  return ({
+    continue: 'You were in the middle of this one.',
+    review: `Back to ${skill}, which you had right a while ago.`,
+    practise: `More practice on ${skill}.`,
+    new: `Something new: ${skill}.`,
+    extra: 'You have shown what the rest practise. These are extra practice.',
+    stuck: `${skill} hasn’t come right after many tries. Ask your teacher about it.`
+  })[why] ?? null;
+}
+
+/**
  * What a questions panel tells the page, by its feedback setting: never a key, and a model answer only
  * once the learner has written their own, after each answer or with the results at the end.
  */
@@ -160,6 +231,8 @@ export function questionReplies(panel, set) {
       return { index, event: { index, set: set.id, skill: item.skill || set.title, hints_available: item.hints.length }, reply: { object: 'question.hint', item: item.id, index, hint: item.hints[index], more: index < item.hints.length - 1 } };
     },
     tries(item, tries) { if (panel.tries && tries >= panel.tries) throw pageError('You’ve used your tries on this question.', 409, 'tries_used'); },
+    /** Where Next leads and why, in the learner's words (nextQuestion's choice): never a count or a rating of them. */
+    next: (chosen) => (chosen ? { item: chosen.item, why: chosen.why, says: nextWords(chosen) } : null),
     answer: (item, graded, attempt, extra = {}) => ({
       object: 'question.answer', item: item.id, attempt, tries_left: panel.tries ? panel.tries - attempt : null, graded: graded.correct !== null,
       ...extra,

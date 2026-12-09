@@ -135,11 +135,11 @@ const README = `# Mastery by BKT, with pyBKT
 
 Written by \`viable-harness resources get pybkt\`. pyBKT is MIT; this folder is yours to change.
 
-1. Fit on a class's records. pyBKT 1.4.3 needs Python 3.12 or earlier and these older packages, so give it
-   a virtual environment of its own:
+1. Fit on a class's records. pyBKT 1.5.0 and later run on Python 3.10 and newer with current numpy and
+   pandas (checked with 1.5.0 on Python 3.15). Give it a virtual environment of its own:
 
-       python3.12 -m venv .venv
-       .venv/bin/pip install pyBKT "numpy<2" "scikit-learn<1.6" "pandas<2.3"
+       python3 -m venv .venv
+       .venv/bin/pip install "pyBKT>=1.5.0"
        .venv/bin/python fit.py records/*.json
 
 2. Read one learner:
@@ -154,7 +154,7 @@ Cite: ${MANIFEST.cite}
 
 export default {
   id: 'pybkt',
-  version: 1,
+  version: 2,
   as: ['measure'],
   // The folder is the harness's template, written here: nothing is downloaded until you install pyBKT yourself.
   async fetch(get) {

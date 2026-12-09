@@ -207,7 +207,7 @@ export function teachingSettings(value) {
   const reviewer = value.reviewer_reads === 'message' ? 'message' : null;
   // Whether what is chosen for a teacher where they chose none goes in (defaults.js): kept only when said, as turn_brief is.
   const own = typeof value.defaults === 'boolean' ? value.defaults : null;
-  // When each kind of help comes, decided by code from the tries so far (policy.js): it applies where the level in force steps up, and only when asked for.
+  // When each kind of help comes, decided by code from the tries so far (policy.js): it holds the level in force to its own top rung, and only when asked for.
   const ladder = ladderOf(value.ladder);
   if (!goal && !help && !watch && !standard && !misconceptions.length && !guidance.length && !sections && !toolsOff.length && !role && !design && !speaksUp && !reviewer && own === null) return null;
   // Only when set, so settings saved before them read (and version) the same.

@@ -20,13 +20,15 @@ import { renderHome } from '../learner/home.js';
 import { CHAT_PAGE_LIMITS, attachable, chatPageConfig, chatPageSettings, chatPageVoice, lookOf, mediaReaders, profileSettings } from '../learner/settings.js';
 import { draftTexts, embedOrigins, keptEvents, openedNow, panelOpenAt, publicWorkspace, versionsFrom, workspaceContext, workspaceSettings } from '../learner/workspace.js';
 import { gradeResponse, normalizeItems } from '../learner/questions.js';
-import { CONVERSATION_ID, RUN_ID, SSE_HEADERS, annotationTarget, answersSoFar, chatReply, uncheckedIn, doneButton, doneHow, embedPage, embedSite, homeUnits, kindOf, learnerInfo, messageAttachments, noteOf, progressHooks, questionReplies, readMessage, readVisitor, releaseState, runEvents, sseStream, stepAllows, stepMove, stepReply, voiceRecording } from '../learner/logic.js';
+import { CONVERSATION_ID, RUN_ID, SSE_HEADERS, annotationTarget, answersSoFar, chatReply, nextQuestion, uncheckedIn, doneButton, doneHow, embedPage, embedSite, homeUnits, kindOf, learnerInfo, messageAttachments, noteOf, progressHooks, questionReplies, readMessage, readVisitor, releaseState, runEvents, sseStream, stepAllows, stepMove, stepReply, voiceRecording } from '../learner/logic.js';
 import { sanitizeAfter, sanitizeSignals } from '../../../harness/src/utils/researchMetrics.js';
 import { teachingForSection, teachingSettings } from '../../../harness/src/utils/teaching.js';
 import { withDefaults } from '../../../harness/src/defaults.js';
+import { learnerState } from '../../../harness/src/state.js';
+import { reviewProblems } from '../../../harness/src/policy.js';
 import { suggestChanges } from '../../../harness/src/suggest.js';
 import { TEACHER_PAGE_HEADERS, teacherView } from '../../../harness/src/view.js';
-import { keptTurnEvents, settingsShown, turnRecord, watchHooks, watchSlot } from '../learner/watch.js';
+import { STATE_TURNS, keptTurnEvents, settingsShown, stateRecords, turnRecord, watchHooks, watchSlot } from '../learner/watch.js';
 import { SPEAK_UP, speakUpInput, speakUpMove, speakUpNote, speaksUpOf, speaksUpOnPage } from '../../../harness/src/speakUp.js';
 import { HELP_LEVELS, teachingAtLevel } from '../../../harness/src/utils/teaching.js';
 import { isLocalRequest, isPlainRemote } from '../../../harness/src/net/local.js';
@@ -50,6 +52,9 @@ const PER_MINUTE = { home: [60, 3000], join: [10, 300], fresh: [10, 300], sectio
 // Sign-in tries a minute: from one address, and in all, so one person's tries never lock out another's.
 const SIGN_IN = { address: 10, ceiling: 600 };
 const SIGN_IN_BYTES = 4096;
+// A learner's latest turns in a course, which their state at a problem is counted from before each reply.
+// A run's last review as the Harness's reviewProblems reads one: how it ended, what code failed a draft for, and each round.
+const reviewOf = (result) => { const out = (result?.steps || []).filter((step) => step.nodeType === 'vetting').at(-1)?.output; return out ? { outcome: out.outcome, code_checks: out.code_checks, rounds: out.attempt_details } : null; };
 const LEARNER_TEXT = /^courses\/[^/]+\/(?:turns|drafts|answers|notes|events)\/|^chats\/[^/]+\/turns\/|^traces\/|^pages\/[^/]+\/runs\/|^media\//;
 const EVENT_TIME = /\/events\/.*\/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)-[^/]+$/;
 const MESSAGES_PER_ADDRESS = 600;
@@ -187,6 +192,8 @@ const keys = {
   events: (code, id, key) => `courses/${code}/events/${id}/${key}/`,
   notes: (code, id, key, panel) => `courses/${code}/notes/${id}/${key}/${panel}/`,
   turns: (code, id) => `courses/${code}/turns/${id}/`,
+  // What the teacher set of one learner's skills in one activity (teacherData.js writes it).
+  corrections: (code, id, key) => `courses/${code}/corrections/${id}/${key}`,
   run: (page, id) => `pages/${page.slug}/runs/${id}`,
   chatTurn: (slug, owner) => `chats/${slug}/turns/${owner}/`,
   trace: (id) => `traces/${id}`,
@@ -279,7 +286,7 @@ export async function forgetLearner(store, named) {
     const { learner: id } = found;
     ids.add(id);
     const learner = await store.get(keys.learner(course, id));
-    for (const part of ['progress', 'drafts', 'answers', 'events', 'notes', 'turns']) {
+    for (const part of ['progress', 'drafts', 'answers', 'events', 'notes', 'turns', 'corrections']) {
       for (const key of await store.list(`courses/${course}/${part}/${id}/`)) {
         if (part === 'turns') {
           const runId = (await store.get(key))?.run_id;
@@ -644,6 +651,11 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
       const lastCorrect = open?.type === 'questions' && learner && state?.item != null ? answersSoFar((await store.get(keys.answers(page.code, learner.id, page.key, open.id)))?.rows || [])[state.item]?.correct ?? null : null;
       const made = page.kind === 'activity' ? workspaceContext(page.workspace, state, page.sets, { ...versions, hintsOpened, lastCorrect }, page.open, teaching, section, at, page.opening) : null;
       // A turn the AI writes first says so, with what to do at that moment; a brief that reads the moment puts the same in its place.
+      // Which problem this turn is about: the question they have open, or else the activity. What they have done at it so far is
+      // counted from their own turns here (the Harness's state.js); a store that can't be read costs the turn that, never the reply.
+      const about = `${page.key || page.slug}${open?.type === 'questions' && state?.item != null ? `/${open.id}/${state.item}` : ''}`;
+      // Someone trying the activity out has a state too, counted from that try's own turns, so a teacher sees the pace a learner would get.
+      const soFar = learner && page.kind === 'activity' ? await stateOf(page, learner).catch(() => null) : null;
       const context_ = first ? { ...made, speaks_first: first, teaching_view: [made?.teaching_view, speakUpNote(first, teaching)].filter(Boolean).join('\n\n') } : made;
       // The knowledge base the course names (a ref of its package), for a step that searches the one each run names.
       const knowledge = page.kind === 'activity' ? page.doc?.course?.knowledge_base_ref ?? null : null;
@@ -681,7 +693,7 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
           }
           const content = attached.length || (spoken && stepHears) ? [...(said ? [{ type: 'text', text: said }] : []), ...attached, ...(spoken && stepHears ? [{ type: 'file', file: { filename: spoken.filename, mime_type: spoken.type, file_data: spoken.data } }] : [])] : undefined;
           const note = attached.length ? `[Attached: ${attached.map((part) => part.file?.filename || 'a picture').join(', ')}]` : null;
-          ({ result, conversationId } = await ctx.runInConversation(page.agent, { text: said, content, note, stopWhenSilent: Boolean(spoken), save, briefing: page.kind === 'activity' ? teaching : null, event: first, section, history: [], context: where || knowledge ? { ...context_, ...(where ? { page: where } : {}), ...(knowledge ? { knowledge_base: knowledge } : {}) } : context_, openPages: page.kind !== 'activity' && settings.links_in_place === true ? site : null, teaching: page.kind === 'activity' ? false : teaching || false, silent: !can.speech, user, mode: 'server', conversationId: earlier?.id ?? null }, trace ? watchHooks(trace, hooks) : hooks, store));
+          ({ result, conversationId } = await ctx.runInConversation(page.agent, { text: said, content, note, stopWhenSilent: Boolean(spoken), save, briefing: page.kind === 'activity' ? teaching : null, event: first, section, learnerState: soFar, item: about, history: [], context: where || knowledge ? { ...context_, ...(where ? { page: where } : {}), ...(knowledge ? { knowledge_base: knowledge } : {}) } : context_, openPages: page.kind !== 'activity' && settings.links_in_place === true ? site : null, teaching: page.kind === 'activity' ? false : teaching || false, silent: !can.speech, user, mode: 'server', conversationId: earlier?.id ?? null }, trace ? watchHooks(trace, hooks) : hooks, store));
         } catch (error) {
           ctx.log({ at: new Date().toISOString(), request_id: context.requestId, page: page.slug, run_id: null, code: error?.code || 'agent_run_failed', duration_ms: now() - begun });
           trace?.({ kind: 'failed', message: String(error?.message || error) });
@@ -697,7 +709,7 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
         for (const cite of reply.reply.citations) if (String(cite.url || '').startsWith('/package-files/')) cite.url = `${url.origin}${cite.url}${cite.page ? `#page=${cite.page}` : ''}`;
         await listening;
         trace?.({ kind: 'reached', text: reply.reply.text, citations: reply.reply.citations, outcome: result.steps?.filter((step) => step.nodeType === 'vetting').at(-1)?.output?.outcome ?? null });
-        const record = turnRecord(result.brief || (first ? { moment: first, move: speakUpMove(first, speaksUpOf(teaching)?.[first]), move_source: SPEAK_UP[first].sources } : null), at?.step || null);
+        const record = turnRecord(result.brief || (first ? { moment: first, move: speakUpMove(first, speaksUpOf(teaching)?.[first]), move_source: SPEAK_UP[first].sources } : null), at?.step || null, { item: about, problems: reviewProblems(reviewOf(result)) });
         await keepTurn(page, { learner, owner, runId, startedAt, message: first ? '' : said || result.transcript?.text || '', result, record, reply, conversationId, turnIndex: Math.floor((earlier?.count || 0) / 2) + 1, signals: signals || (spoken ? { source: 'voice' } : null), opened, site, teaching, section });
         ctx.log({ at: new Date().toISOString(), request_id: context.requestId, page: page.slug, run_id: runId, status: 200, duration_ms: now() - begun, model_calls: result.modelCalls, tokens: result.usage?.total });
         return reply;
@@ -723,6 +735,15 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
       for (const key of (await store.list(keys.events(page.code, learner.id, page.key))).slice(-200)) for (const event of (await store.get(key))?.events || []) if (event.panel === panel.id && event.type === 'questions.hint' && event.item === state?.item) last = Math.max(last, Number(event.data?.index) || 0);
       return last + 1;
     };
+
+    // One learner's state in one activity, from the turns kept for them: each turn's record says which problem, what the message
+    // was, the step and how the check went.
+    async function stateOf(page, learner) {
+      const names = (await store.list(keys.turns(page.code, learner.id))).sort().slice(-STATE_TURNS);
+      const kept = (await Promise.all(names.map((name) => store.get(name)))).filter((turn) => turn && turn.activity === (page.key || page.slug) && Boolean(turn.tried) === Boolean(page.trying));
+      const events = page.workspace?.panels?.some((panel) => panel.type === 'questions') ? (await Promise.all((await store.list(keys.events(page.code, learner.id, page.key))).slice(-200).map((name) => store.get(name)))).flatMap((kept) => kept?.events || []) : [];
+      return learnerState(stateRecords(kept, events, page.key, (await store.get(keys.corrections(page.code, learner.id, page.key)))?.rows || []));
+    }
 
     async function keepTurn(page, { learner, owner, runId, startedAt, message, result, reply, conversationId, turnIndex, signals, opened, site, teaching, section, record = null }) {
       // Deleted while this turn ran: what it made goes too, and nothing more is kept.
@@ -922,7 +943,10 @@ export function learnerRoutes({ assets = null, classCode = null, links = OWN_LIN
         const key = keys.answers(activity.code, learner.id, activity.key, panel.id);
         const rows = (await store.get(key))?.rows || [];
         const replies = questionReplies(panel, set);
-        if (body.action === 'state') return replies.state(answersSoFar(rows));
+        // Where Next leads, for a panel whose teacher has the rules choose: counted from this learner's records, as the AI's turn counts it.
+        const chosen = async (by, skip = null) => (panel.next === 'chosen' ? { next: replies.next(nextQuestion({ panel, set, by, skip, state: await stateOf(activity, learner), prefix: activity.key, now: new Date(now()).toISOString() })) } : {});
+        if (body.action === 'state') return { ...replies.state(answersSoFar(rows)), ...await chosen(answersSoFar(rows)) };
+        if (body.action === 'next') return { object: 'question.next', ...await chosen(answersSoFar(rows), typeof body.item === 'string' ? body.item : null) };
         if (body.action === 'results') return replies.results(answersSoFar(rows));
         const item = set.items.find((entry) => entry.id === body.item);
         if (!item) throw pageError('That question isn’t in the set.', 404, 'question_not_found');

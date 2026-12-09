@@ -138,6 +138,59 @@ test an AI, not while it teaches.
    `viable-engine test agent.json --suite <id> --judge-model <model>` runs a test suite, and
    `viable-harness calibrate --set <id> --judge-model <model>` a calibration set.
 
+## A bank of problems
+
+Problems with answer keys, and whatever their authors wrote to help with them: hints, the steps of a worked solution,
+the wrong answers each commonly gets, the skills each practises. They are used while the AI teaches. The tutor is told
+which step comes next and what a wrong answer shows, a reviewer checks its reply against the keys, and the model that
+writes the reply is never handed them ([the problem as more than a question and a key](policy.md#the-problem-as-more-than-a-question-and-a-key)).
+
+**Look at** [OATutor](catalog.md#oatutor), connected as problems: [its entry](../catalog/oatutor.json) and
+[its connector](../src/resources/oatutor.js), which takes one lesson at a time from its makers.
+
+1. List it, as for [a dataset](#a-dataset-or-a-benchmark), with the license of each part. Where each problem names its own
+   license, keep only those whose terms allow the use, as OATutor's connector does.
+2. Connect it. A connector whose `use` returns `{ items, question_set }` gives both forms. An item is
+   `{ id, question, answer, skills, hints, steps: [{ does, gives }], wrong: [{ answer, shows }] }`, the shape
+   [`taskItem`](../src/task.js) reads. The question set holds the same problems as a course package's questions
+   ([the schema](../schemas/course-package.schema.json)).
+3. Try it: `viable-harness resources use <id> --out course.json` writes a course package with the questions, one activity
+   that shows them and a starter tutor, and `viable-engine serve course.json` opens it. In code,
+   [`nextItem`](policy.md#which-problem-comes-next) chooses among the items from what a learner's records show.
+
+## Learners' answers from another system
+
+A table of who answered what and whether it was right, from a tutoring system, a homework platform or a study. It is
+used after teaching: the analyses that read this harness's own records read it too.
+
+Any CSV with `user_id`, `skill_name` and `correct` comes in as it is, with `order_id`, `problem_id` and `hint_count` used
+where they are there. Those are the column names of ASSISTments' public data and of pyBKT.
+
+```
+viable-harness export attempts.csv --format curves      # the share wrong at each learner's 1st, 2nd, 3rd answer at a skill
+viable-harness export attempts.csv --format items       # each problem as its first answers show it
+viable-harness export attempts.csv --format estimates   # each learner's standing on each skill
+```
+
+A table with other names goes through [`attemptsFrom(rows, columns)`](../src/research.js), which takes the name of each
+column. Nothing here downloads such a table: most are released for research under terms each person accepts with its
+makers, so you fetch your copy from them. To list one in the catalog, see [a resource to list](#a-resource-to-list).
+
+## A way to estimate what a learner knows
+
+A learner model: Bayesian Knowledge Tracing with fitted parameters, a logistic model such as PFA, a neural one. It runs
+over the attempts table, where you run it.
+
+**Look at** [pyBKT](catalog.md#pybkt), connected as a measure: `viable-harness resources get pybkt` writes the manifest and
+its adapter, which fits on the attempts table and returns each learner's mastery by skill.
+
+1. Export attempts in the columns these tools read: `viable-harness export records.json --format attempts`, or
+   `--format pykt` for the sequence files pyKT trains on ([what a study gets](studies.md)).
+2. Wrap your model as a measure: [a component](components.md#the-manifest) that receives the attempts and returns its
+   estimates. It keeps its own dependencies and runs outside the harness.
+3. To have its estimate decide something while the AI teaches, pass it in: `nextItem` takes `mastered`, a function from a
+   learner's skill to true or false, in place of the built-in count of first answers right in a row.
+
 ## A model or a tool that reads conversations
 
 Code that reads what a learner and an AI said: it marks or counts something, writes or checks a reply, or rates replies in a

@@ -37,8 +37,13 @@ test('the rules read held-out messages, and review finds held-out problems, at l
   assert.ok(named.right.right >= 56 && named.other.right <= 8, `held-out wrong answers: ${named.right.right} named as labelled, ${named.other.right} as something else`);
   for (const row of scored.diagnosis) assert.equal(row.slips_named, 0, 'a slip is never given a procedure');
   const policy = scored.policy.find((row) => row.split === 'held_out');
-  assert.ok(policy.act.right >= 310 && policy.seen.right >= 18, `held-out turns: the act on ${policy.act.right}, a right answer seen on ${policy.seen.right}`);
+  // 310 of 345 while a turn with no records was asked a question however often the learner had asked; the requirement and the code both pace now.
+  assert.ok(policy.act.right >= 317 && policy.seen.right >= 18, `held-out turns: the act on ${policy.act.right}, a right answer seen on ${policy.seen.right}`);
   for (const row of scored.policy) assert.equal(row.mistaken, 0, 'a learner is never taken to have the answer when they don’t');
+  // The second test set: 94 of its 120 English messages by the rules as they stood when it was written.
+  const turn = scored.turns.find((row) => row.split === 'second_test');
+  assert.ok(turn.moments.en.right >= 101 && turn.steps.right >= 26 && turn.wrong.right >= 27, `turns after a reply, second test set: ${turn.moments.en.right} messages, ${turn.steps.right} step counts, ${turn.wrong.right} wrong answers`);
+  for (const row of scored.turns) assert.equal(row.misnamed, 0, 'a listed wrong answer is never named for a learner who gave another');
 });
 
 test('the cases go with both packages, so the command works wherever it is installed', () => {
@@ -54,5 +59,11 @@ test('both halves of each set are the same size for every label, so neither is t
     const of = (split) => moments.cases.filter((item) => item.language === language && item.moment === label && item.split === split).length;
     assert.equal(of('dev'), of('held_out'), `${language} ${label}`);
   }
+  const turns = JSON.parse(readFileSync(new URL('../scorecard/tutoring-turns.json', import.meta.url), 'utf8'));
+  for (const language of ['en', 'es', 'zh']) for (const label of ['attempt', 'asks_answer', 'stuck', 'disputes', 'understands', 'other']) {
+    const of = (split) => turns.moments.filter((item) => item.language === language && item.moment === label && item.split === split).length;
+    assert.ok(of('dev') > 0 && of('dev') === of('held_out'), `tutoring-turns ${language} ${label}`);
+  }
+  for (const part of ['steps', 'wrong']) assert.equal(turns[part].filter((item) => item.split === 'dev').length, turns[part].filter((item) => item.split === 'held_out').length, part);
   assert.deepEqual(share(84, 100), { right: 84, of: 100, percent: 84, low: 75.6, high: 89.9 });
 });

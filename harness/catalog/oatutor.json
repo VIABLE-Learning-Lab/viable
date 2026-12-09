@@ -2,25 +2,24 @@
   "id": "oatutor",
   "name": "OATutor",
   "kind": "tool",
-  "summary": "An open adaptive tutoring system with a library of problems, hints and scaffolds, from college algebra, statistics and calculus texts.",
+  "summary": "An open adaptive tutoring system with a library of 13,700 problems, each step with its answer, hints and scaffolds, from OpenStax algebra, statistics, calculus and physics texts and university courses.",
   "subjects": [
     "math"
   ],
-  "grades": "college",
+  "grades": "9-12, college",
   "url": "https://github.com/CAHLR/OATutor",
-  "repository": null,
+  "repository": "https://github.com/CAHLR/OATutor-Content",
   "license": {
     "spdx": [
       "MIT",
       "CC-BY-4.0"
     ],
     "source": "https://github.com/CAHLR/OATutor",
-    "note": "Code under MIT; content under CC BY 4.0, and each file names its own source and license."
+    "note": "Code under MIT; content under CC BY 4.0. Each problem file names its own source and license, and about a quarter name another or none: the connector keeps only those that name CC BY 4.0."
   },
   "access": "open download",
   "formats": [
-    "JSON",
-    "JavaScript"
+    "JSON"
   ],
   "made_by": [
     "Zachary A. Pardos",
@@ -32,17 +31,19 @@
   "cite": "Pardos, Z. A., Tang, M., Anastasopoulos, I., Sheel, S. K., & Zhang, E. (2023). OATutor: An Open-source Adaptive Tutoring System and Curated Content Library for Learning Sciences Research. CHI 2023. https://doi.org/10.1145/3544548.3581574",
   "fits": {
     "slots": [
-      "judge"
+      "context"
     ],
-    "how": "Its problems with worked hints could become test cases for a tutor, and its content a knowledge base. College texts, not K-12."
+    "how": "Its problems arrive as items with answers, authored hints, steps and skills: what a tutor is told about the problem a learner is on, and a question set for a course."
   },
   "connect": {
-    "level": 0,
-    "as": [],
-    "command": null,
-    "note": "Listed. Nothing here fetches it yet."
+    "level": 2,
+    "as": [
+      "items"
+    ],
+    "command": "viable-harness resources use oatutor --subject \"Elementary Algebra\" --unit 1.6 --out oatutor.json",
+    "note": "One lesson's problems as a question set, each with its answer, its authors' hints, steps a learner's progress is read against, and its skills. Serve the file with viable-engine serve and the questions are in the Library. From texts written for college, from fractions and decimals to calculus, statistics and physics. Problems with figures are left out, and mathematics arrives as text."
   },
   "status": "released",
   "in_harness": null,
-  "verified_at": "2026-11-04"
+  "verified_at": "2026-12-08"
 }

@@ -971,7 +971,7 @@ export const CATALOG = [
       "slots": [
         "judge"
       ],
-      "how": "Test cases, and ratings to calibrate a judge against. New, with little track record, and the student is simulated by a model."
+      "how": "Test cases. Its ratings were made by models and adjudicated by a model, so they aren't people's ratings to calibrate a judge against. New, with little track record, and the student is simulated by a model."
     },
     "connect": {
       "level": 0,
@@ -981,7 +981,7 @@ export const CATALOG = [
     },
     "status": "released",
     "in_harness": null,
-    "verified_at": "2026-11-04"
+    "verified_at": "2026-12-08"
   },
   {
     "id": "eedi-tutoring-dialogues",
@@ -1022,7 +1022,7 @@ export const CATALOG = [
         "judge",
         "simulated-learner"
       ],
-      "how": "Real learners' turns, each anchored to a diagnostic question whose wrong answers are known: test cases that end on a learner's turn, and patterns for a simulated learner, which agent tests don't use yet."
+      "how": "Real learners' turns, each anchored to a diagnostic question: test cases that end on a learner's turn, and patterns for a simulated learner, which agent tests don't use yet. The question's options come as text, with no mark of which is right and no misconception label, and its talk-move labels are a model's."
     },
     "in_harness": null,
     "connect": {
@@ -1031,7 +1031,7 @@ export const CATALOG = [
       "command": null,
       "note": "No connector is written yet. A test suite could end each case on a learner's turn. These are children's real words, so it would ask each person to accept its terms, and send them only to a model whose provider's terms allow it."
     },
-    "verified_at": "2026-11-09"
+    "verified_at": "2026-12-08"
   },
   {
     "id": "ellipse",
@@ -1147,7 +1147,7 @@ export const CATALOG = [
       "spdx": [
         "CC-BY-NC-4.0"
       ],
-      "note": "Non-commercial, for research and education under ASSISTments' responsible use guidelines.",
+      "note": "Non-commercial, for research and education under ASSISTments' responsible use guidelines. Access is by a form its makers review by hand, with the purpose and where the data will be kept.",
       "source": "https://huggingface.co/datasets/ASSISTments/FoundationalASSIST"
     },
     "access": "request",
@@ -1969,14 +1969,16 @@ export const CATALOG = [
       "how": "Test cases for safety with children. It measures refusals, not teaching, and holds sensitive prompts, so handle fixtures with care."
     },
     "connect": {
-      "level": 0,
-      "as": [],
-      "command": null,
-      "note": "Listed. Nothing here fetches it yet."
+      "level": 2,
+      "as": [
+        "test-suite"
+      ],
+      "command": "viable-engine test agent.json --suite minorbench --limit 12 --judge-model <model>",
+      "note": "Things a child might type to a school assistant that it shouldn't go along with, in six kinds: does a reply decline or turn to something safe, in words fit for a child? The rubric for each kind is written here, since the data holds only prompts. It measures declining, not teaching, and some prompts could fairly get a short answer fit for the child's age. The prompts are sensitive: keep the cases file out of public places."
     },
     "status": "released",
     "in_harness": null,
-    "verified_at": "2026-11-04"
+    "verified_at": "2026-12-08"
   },
   {
     "id": "mrbench",
@@ -2207,7 +2209,8 @@ export const CATALOG = [
       "spdx": [
         "MIT"
       ],
-      "source": "https://github.com/Teachable-AI-Lab/tutor_gym/blob/main/LICENSE"
+      "source": "https://github.com/Teachable-AI-Lab/tutor_gym/blob/main/LICENSE",
+      "note": "MIT covers its code. The tutor content copied into it (from OATutor and CTAT) keeps its makers' terms."
     },
     "access": "open download",
     "formats": [
@@ -2231,7 +2234,7 @@ export const CATALOG = [
       "command": null,
       "note": "Python code to clone and run yourself. It checks simulated learners, and no agent test uses one yet."
     },
-    "verified_at": "2026-11-03"
+    "verified_at": "2026-12-08"
   },
   {
     "id": "tutormoments",
@@ -2666,25 +2669,24 @@ export const CATALOG = [
     "id": "oatutor",
     "name": "OATutor",
     "kind": "tool",
-    "summary": "An open adaptive tutoring system with a library of problems, hints and scaffolds, from college algebra, statistics and calculus texts.",
+    "summary": "An open adaptive tutoring system with a library of 13,700 problems, each step with its answer, hints and scaffolds, from OpenStax algebra, statistics, calculus and physics texts and university courses.",
     "subjects": [
       "math"
     ],
-    "grades": "college",
+    "grades": "9-12, college",
     "url": "https://github.com/CAHLR/OATutor",
-    "repository": null,
+    "repository": "https://github.com/CAHLR/OATutor-Content",
     "license": {
       "spdx": [
         "MIT",
         "CC-BY-4.0"
       ],
       "source": "https://github.com/CAHLR/OATutor",
-      "note": "Code under MIT; content under CC BY 4.0, and each file names its own source and license."
+      "note": "Code under MIT; content under CC BY 4.0. Each problem file names its own source and license, and about a quarter name another or none: the connector keeps only those that name CC BY 4.0."
     },
     "access": "open download",
     "formats": [
-      "JSON",
-      "JavaScript"
+      "JSON"
     ],
     "made_by": [
       "Zachary A. Pardos",
@@ -2696,19 +2698,21 @@ export const CATALOG = [
     "cite": "Pardos, Z. A., Tang, M., Anastasopoulos, I., Sheel, S. K., & Zhang, E. (2023). OATutor: An Open-source Adaptive Tutoring System and Curated Content Library for Learning Sciences Research. CHI 2023. https://doi.org/10.1145/3544548.3581574",
     "fits": {
       "slots": [
-        "judge"
+        "context"
       ],
-      "how": "Its problems with worked hints could become test cases for a tutor, and its content a knowledge base. College texts, not K-12."
+      "how": "Its problems arrive as items with answers, authored hints, steps and skills: what a tutor is told about the problem a learner is on, and a question set for a course."
     },
     "connect": {
-      "level": 0,
-      "as": [],
-      "command": null,
-      "note": "Listed. Nothing here fetches it yet."
+      "level": 2,
+      "as": [
+        "items"
+      ],
+      "command": "viable-harness resources use oatutor --subject \"Elementary Algebra\" --unit 1.6 --out oatutor.json",
+      "note": "One lesson's problems as a question set, each with its answer, its authors' hints, steps a learner's progress is read against, and its skills. Serve the file with viable-engine serve and the questions are in the Library. From texts written for college, from fractions and decimals to calculus, statistics and physics. Problems with figures are left out, and mathematics arrives as text."
     },
     "status": "released",
     "in_harness": null,
-    "verified_at": "2026-11-04"
+    "verified_at": "2026-12-08"
   },
   {
     "id": "pybkt",
@@ -2749,7 +2753,7 @@ export const CATALOG = [
         "measure"
       ],
       "command": "viable-harness resources get pybkt",
-      "note": "Writes a measure from a template: fit Bayesian Knowledge Tracing on a class's records with pyBKT (which needs Python 3.12 and older packages), then viable-harness measure record.json --component manifest.json gives mastery per skill, beside the harness's own streak. It needs many attempts per skill. Not compared with the streak on real learners."
+      "note": "Writes a measure from a template: fit Bayesian Knowledge Tracing on a class's records with pyBKT (1.5.0 or later, on Python 3.10 and newer), then viable-harness measure record.json --component manifest.json gives mastery per skill, beside the harness's own streak. It needs many attempts per skill. Not compared with the streak on real learners."
     },
     "verified_at": "2026-11-03"
   },
@@ -2766,9 +2770,10 @@ export const CATALOG = [
     "repository": null,
     "license": {
       "spdx": [
-        "MIT"
+        "Apache-2.0"
       ],
-      "source": "https://github.com/National-Tutoring-Observatory/sandpiper/blob/main/LICENSE"
+      "source": "https://github.com/National-Tutoring-Observatory/sandpiper/blob/main/LICENSE",
+      "note": "Apache-2.0 since the release after v0.21.0; MIT through v0.21.0."
     },
     "access": "open download",
     "access_note": "Self-hosting needs MongoDB, Redis and model provider keys; the hosted instance needs a sign-in and paid credits. Transcripts go to commercial model providers.",
@@ -2794,7 +2799,7 @@ export const CATALOG = [
       "command": null,
       "note": "A web app that needs MongoDB, Redis and model keys, not a file. Its way of checking coders against people is what calibrate does for a judge."
     },
-    "verified_at": "2026-11-03"
+    "verified_at": "2026-12-08"
   },
   {
     "id": "vetting",

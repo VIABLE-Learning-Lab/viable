@@ -26,7 +26,7 @@ export const CATALOG = ${JSON.stringify(entries, null, 2)};
 
 const LEVELS = ['Listed', 'Fetchable', 'Connected', 'Built in'];
 // In the order the page leads with: what runs against an agent first.
-const AS = { 'test-suite': 'test suite', judge: 'judge', 'calibration-set': 'calibration set', 'context-lookup': 'context lookup', 'knowledge-folder': 'knowledge folder', measure: 'measure', step: 'step' };
+const AS = { 'test-suite': 'test suite', judge: 'judge', 'calibration-set': 'calibration set', items: 'problems', 'context-lookup': 'context lookup', 'knowledge-folder': 'knowledge folder', measure: 'measure', step: 'step' };
 const asOrder = (entry) => Object.keys(AS).indexOf(entry.connect.as[0]);
 
 function connectedRow(entry) {

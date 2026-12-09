@@ -5,7 +5,8 @@
  */
 import { acceptedOf, addLines, addSection, changeLearner, changeSection, classKeys, extendFor, forgetActivity, keepAccepted, learnersNamed, makeLearner, newCodeFor, peopleOf, releasesOf, removeFromList, removeSection, sectionsOf, setRelease } from './classList.js';
 import { forgetChat, forgetCourse, forgetLearner, learnerRecords } from './learner.js';
-import { keptTurnEvents } from '../learner/watch.js';
+import { STATE_TURNS, keptTurnEvents, stateRecords } from '../learner/watch.js';
+import { learnerState } from '../../../harness/src/state.js';
 import { MEMORY_LIMITS, foldText, searchConversations } from '../../../harness/src/memory.js';
 
 const TURNS_SHOWN = 200;
@@ -78,8 +79,30 @@ export function storeRecords(store) {
       for (const key of await store.list(`courses/${code}/progress/${id}/`)) progress[key.split('/').at(-1)] = await store.get(key);
       const turnKeys = await store.list(`courses/${code}/turns/${id}/`);
       const turns = {};
-      for (const key of turnKeys.slice(-TURNS_SHOWN)) { const turn = await store.get(key); if (turn?.activity) (turns[turn.activity] ||= []).push(turn); }
-      return { work: { drafts: await under('drafts'), answers, notes, progress, turns }, cut: turnKeys.length > TURNS_SHOWN, shown: TURNS_SHOWN };
+      // What the records show of them in each activity is counted from their latest turns, as the tutor's next turn counts it.
+      const recent = {};
+      for (const [index, key] of turnKeys.entries()) {
+        if (index < turnKeys.length - TURNS_SHOWN) continue;
+        const turn = await store.get(key);
+        if (!turn?.activity) continue;
+        (turns[turn.activity] ||= []).push(turn);
+        if (index >= turnKeys.length - STATE_TURNS && !turn.tried) (recent[turn.activity] ||= []).push(turn);
+      }
+      const states = {};
+      for (const activity of new Set([...Object.keys(recent), ...Object.keys(answers)])) {
+        const events = (await Promise.all((await store.list(`courses/${code}/events/${id}/${activity}/`)).slice(-200).map((key) => store.get(key)))).flatMap((kept) => kept?.events || []);
+        states[activity] = learnerState(stateRecords(recent[activity] || [], events, activity, (await store.get(`courses/${code}/corrections/${id}/${activity}`))?.rows || []));
+      }
+      return { work: { drafts: await under('drafts'), answers, notes, progress, turns, states }, cut: turnKeys.length > TURNS_SHOWN, shown: TURNS_SHOWN };
+    },
+    /**
+     * The teacher's word on one skill of one learner in one activity, kept with when and who: mastered true or false, or null to
+     * go back to the count. The AI's next turn and the next question read it (learner.js stateOf).
+     */
+    async setSkill(code, id, activity, { skill, mastered = null }, by = 'teacher') {
+      const key = `courses/${code}/corrections/${id}/${activity}`;
+      const rows = (await store.get(key))?.rows || [];
+      await store.put(key, { rows: [...rows, { at: new Date().toISOString(), skill, ...(typeof mastered === 'boolean' ? { mastered } : { undo: true }), by }].slice(-200) });
     },
     /** { records, runs }, what suggested changes and the What to look at page read. */
     of: (code, query) => learnerRecords(store, code, query)

@@ -29,7 +29,7 @@
     "slots": [
       "judge"
     ],
-    "how": "Test cases, and ratings to calibrate a judge against. New, with little track record, and the student is simulated by a model."
+    "how": "Test cases. Its ratings were made by models and adjudicated by a model, so they aren't people's ratings to calibrate a judge against. New, with little track record, and the student is simulated by a model."
   },
   "connect": {
     "level": 0,
@@ -39,5 +39,5 @@
   },
   "status": "released",
   "in_harness": null,
-  "verified_at": "2026-11-04"
+  "verified_at": "2026-12-08"
 }

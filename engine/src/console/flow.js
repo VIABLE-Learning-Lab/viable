@@ -178,6 +178,8 @@ export function changeStep(doc, activity, index, body) {
       if (['each', 'end', 'none'].includes(got.feedback)) panel.feedback = got.feedback;
       if (got.tries !== undefined && Number.isInteger(got.tries)) panel.tries = Math.min(10, Math.max(0, got.tries));
       if (got.hints !== undefined) panel.hints = got.hints === true;
+      if (got.next !== undefined) { if (got.next === 'chosen') panel.next = 'chosen'; else delete panel.next; }
+      if (panel.feedback !== 'each') delete panel.next;
     }
     if (panel.type === 'embed' && got.url !== undefined) {
       if (!/^https:\/\//i.test(String(got.url))) throw refused('A web page needs its whole https address.');

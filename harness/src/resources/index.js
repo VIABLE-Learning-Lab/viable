@@ -19,12 +19,14 @@ import illustrativeMath from './illustrativeMath.js';
 import mathcamps from './mathcamps.js';
 import mathdial from './mathdial.js';
 import tutormoments from './tutormoments.js';
+import minorbench from './minorbench.js';
 import mrbench from './mrbench.js';
+import oatutor from './oatutor.js';
 import pybkt from './pybkt.js';
 import standards from './standards.js';
 import wwc from './wwc.js';
 
-export const CONNECTORS = [gsm8k, mathcamps, mathdial, tutormoments, fairytaleqa, evaluators, mrbench, conversationalUptake, funnelingFocusing, asap2, ellipse, standards, wwc, illustrativeMath, pybkt, eduConvokit, ...fetchable];
+export const CONNECTORS = [gsm8k, mathcamps, mathdial, tutormoments, fairytaleqa, evaluators, mrbench, conversationalUptake, funnelingFocusing, asap2, ellipse, standards, wwc, illustrativeMath, pybkt, eduConvokit, oatutor, minorbench, ...fetchable];
 const RECORD = 'fetched.json';
 const MOST_BYTES = 256 * 1024 * 1024;
 const fail = (message, code, status = 400) => Object.assign(new Error(message), { code, status });
@@ -45,7 +47,7 @@ function connectorOf(id) {
 
 const licenseOf = (id) => connectorOf(id).license || entryOf(id).license;
 // The order a list leads with: what runs against an agent first.
-const AS_ORDER = ['test-suite', 'judge', 'calibration-set', 'context-lookup', 'knowledge-folder', 'measure', 'step'];
+const AS_ORDER = ['test-suite', 'judge', 'calibration-set', 'items', 'context-lookup', 'knowledge-folder', 'measure', 'step'];
 const byWhatItConnectsAs = (a, b) => AS_ORDER.indexOf(a.as[0]) - AS_ORDER.indexOf(b.as[0]);
 
 /** Every entry in the catalog with its level, what it connects as, its command, and whether this folder holds a copy. */
@@ -158,7 +160,7 @@ export async function getResource(id, { dir = null, acceptLicense = false, refre
 /**
  * What the harness runs from a resource, fetching it first if this folder has no copy (the license
  * check included). The result names the resource, its license, its citation and what it can show, with
- * what the connector makes: cases (test-suite), judge, cases and labels (calibration-set), knowledge
+ * what the connector makes: cases (test-suite), judge, cases and labels (calibration-set), items and a question set (items), knowledge
  * (a folder), found or standards (context-lookup), or manifest (measure).
  */
 export async function useResource(id, { dir = null, acceptLicense = false, refresh = false, fetch = globalThis.fetch, now, onProgress = null, options = {} } = {}) {
@@ -175,7 +177,7 @@ export async function useResource(id, { dir = null, acceptLicense = false, refre
     throw fail(`Couldn't read the copy of ${entry.name} in ${fetched.folder}: ${error.message}. Fetch it again with --refresh.`, 'resource_unreadable', 422);
   }
   // Each case says where it came from and under what license, so a result or a copy of it credits its source.
-  if (Array.isArray(made?.cases)) made.cases = made.cases.map((item) => ({ ...item, source: { name: entry.name, resource: id, license: fetched.license?.spdx || entry.license.spdx, cite: entry.cite, url: entry.repository || entry.url } }));
+  for (const kind of ['cases', 'items']) if (Array.isArray(made?.[kind])) made[kind] = made[kind].map((item) => ({ ...item, source: { name: entry.name, resource: id, license: fetched.license?.spdx || entry.license.spdx, cite: entry.cite, url: entry.repository || entry.url } }));
   return { id, name: entry.name, as: connector.as, license: fetched.license, cite: entry.cite, shows: entry.connect.note, command: entry.connect.command, fetched_at: fetched.fetched_at, folder: fetched.folder, ...made };
 }
 

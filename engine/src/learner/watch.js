@@ -13,6 +13,7 @@ import { fontFaces, markSvg, themeCss, TOKENS } from '../../../harness/src/ui/th
 import { HELP_LEVELS, teachingSettings } from '../../../harness/src/utils/teaching.js';
 import { scriptJson } from './shell.js';
 import { SPEAK_UP } from '../../../harness/src/speakUp.js';
+import { ACT_WORDS, forwardLine, whyAct } from '../../../harness/src/policy.js';
 
 // A passage as a sentence to read: without its headings and its marks.
 const plain = (text) => String(text ?? '').replace(/^#+\s.*$|^\*[^*\n]+\*$/gm, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
@@ -37,21 +38,66 @@ export function settingsShown(teaching, section = null) {
   };
 }
 
-const STEP_WORDS = { ask: 'A question', hint: 'A hint', example: 'A worked example', confirm: 'Saying their answer is right' };
-/** What code decided for the turn (the Harness's policy), as things that went in: the step, and what a wrong answer shows. Never the answer. */
+/** What code decided for the turn (the Harness's policy), as things that went in: the step and why, what it rested on, and what a wrong answer shows. Never the answer. */
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const decided = (brief) => [
-  ...(brief?.act ? [{ kind: 'step', what: 'This turn’s step, decided by code', text: `${STEP_WORDS[brief.act.act] || brief.act.act}${brief.act.act === 'confirm' ? '' : brief.act.tries ? `, after ${brief.act.tries} ${brief.act.tries === 1 ? 'try' : 'tries'}` : ', before any try'}`, source: 'The teacher’s steps' }] : []),
-  ...(brief?.diagnosis ? [{ kind: 'diagnosis', what: 'What their answer shows', text: `It is what you get if you ${brief.diagnosis.does}`, source: 'Worked out from their answer' }] : [])
+  ...(brief?.verdict ? [{ kind: 'verdict', what: 'Their answer, checked against the key', text: brief.verdict === 'right' ? 'Right' : 'Not right', source: 'Checked by code' }] : []),
+  ...(brief?.step && brief.step.of ? [{ kind: 'progress', what: 'Steps of the worked solution they have shown', text: `${brief.step.done} of ${brief.step.of}`, source: 'Read from what they wrote' }] : []),
+  ...(brief?.act ? [{ kind: 'step', what: 'This turn’s step, decided by code', text: [ACT_WORDS[brief.act.act] || brief.act.act, whyAct(brief.act)].filter(Boolean).join(', '), source: 'The teacher’s steps' }] : []),
+  // What the step rested on, so a teacher trying an activity sees why help came when it did.
+  ...(brief?.basis ? [{ kind: 'basis', what: 'On this problem so far', text: [count(brief.basis.tries ?? 0, 'try', 'tries'), ...(brief.basis.asked ? [`${count(brief.basis.asked, 'question', 'questions')} in a row`] : []), ...(brief.basis.hints ? [count(brief.basis.hints, 'hint', 'hints')] : []), ...(brief.basis.examples ? [count(brief.basis.examples, 'worked example', 'worked examples')] : []), ...(Number.isInteger(brief.basis.minutes) ? [count(brief.basis.minutes, 'minute', 'minutes')] : [])].join(', '), source: 'Counted from their turns here' }] : []),
+  ...(brief?.forward && forwardLine([brief.forward], brief.act?.act ?? null) ? [{ kind: 'review', what: 'About its last reply', text: forwardLine([brief.forward], brief.act?.act ?? null).text.replace(/^./, (letter) => letter.toUpperCase()), source: 'The check on that reply' }] : []),
+  ...(brief?.diagnosis?.does ? [{ kind: 'diagnosis', what: 'What their answer shows', text: `It is what you get if you ${brief.diagnosis.does}`, source: 'Worked out from their answer' }] : []),
+  ...(brief?.diagnosis?.shows ? [{ kind: 'diagnosis', what: 'What their answer shows', text: brief.diagnosis.shows, source: 'Noted for this wrong answer by the problem’s author' }] : []),
+  ...(brief?.flag === 'struggling' ? [{ kind: 'flag', what: 'For the teacher', text: 'Flagged as struggling: they were told a person can help', source: 'Many tries, two worked examples that left them no further on, or standing by a checked answer a third time' }] : [])
 ];
+
+/**
+ * What a learner's state is counted from in one activity (the Harness's learnerState), for the tutor's next turn and for the
+ * teacher's page alike: each kept turn's record (which problem, what the message was, the step, how the check went), and the
+ * answers the page marked. A first answer to a question that names its skill says what they have shown of it, right only
+ * with no hint opened and no AI help before it; any answer marked right says the question is done.
+ * turns: the kept turns of that activity. events: its page events ({ type, at, panel, item, data }). key: the activity's key.
+ * corrections: what the teacher set of this learner's skills there (standing), which counts from when it was set.
+ */
+/** How many of a learner's latest kept turns the state is counted from. */
+export const STATE_TURNS = 80;
+
+export function stateRecords(turns = [], events = [], key = '', corrections = []) {
+  const said = turns.map((turn) => ({ started_at: turn.started_at, conversation_id: turn.conversation_id, turn_index: turn.turn_index, ...(turn.turn_record?.item ? { item: turn.turn_record.item } : {}), ...(turn.turn_record?.problems ? { problems: turn.turn_record.problems } : {}), ...(turn.turn_record?.brief || {}) }));
+  const marked = events.flatMap((event) => {
+    const data = event?.data || {};
+    if (event?.type !== 'questions.answer' || typeof data.correct !== 'boolean' || event.item == null) return [];
+    const first = data.attempt === 1 && data.skill;
+    if (!first && !data.correct) return [];
+    const aided = Number(data.hints) > 0 || data.ai_before === true;
+    return [{ started_at: event.at, item: `${key}/${event.panel}/${event.item}`, ...(data.correct ? { verdict: 'right' } : {}), ...(first ? { assessment: [{ skill: String(data.skill), correct: data.correct && !aided, item: String(event.item), ...(aided ? { aided: true } : {}) }] } : {}) }];
+  });
+  return [...said, ...marked, ...standing(corrections).map((row) => ({ started_at: row.at, correction: { skill: row.skill, mastered: row.mastered, ...(row.by ? { by: row.by } : {}) } }))];
+}
+
+/**
+ * A teacher's word on a learner's skills that still stands, from what they set over time: [{ at, skill, mastered, by }], or
+ * { at, skill, undo: true } for going back to the count, which sets aside everything said of that skill before it.
+ */
+export function standing(corrections = []) {
+  const rows = (Array.isArray(corrections) ? corrections : []).filter((row) => row && typeof row.skill === 'string' && row.skill);
+  const undone = new Map();
+  rows.forEach((row, index) => { if (row.undo === true) undone.set(row.skill, index); });
+  return rows.filter((row, index) => typeof row.mastered === 'boolean' && index > (undone.get(row.skill) ?? -1));
+}
 
 /**
  * What a run keeps for its record (context.turn_record), so What the AI did can be drawn again from what the host stored: the step the
  * learner was on, and what the Harness read of the moment, with where each thing came from. Never the learner's words.
  */
-export function turnRecord(brief, step = null) {
+export function turnRecord(brief, step = null, { item = null, problems = [] } = {}) {
   return {
     ...(step ? { step: { title: step.title, brief: step.brief || null } } : {}),
-    ...(brief ? { brief: { moment: brief.moment, move: brief.move || null, move_source: brief.move_source || null, by: brief.by || 'rules', flag: brief.flag || null, ...(brief.act ? { act: brief.act.act, tries: brief.act.tries } : {}), ...(typeof brief.reached === 'boolean' ? { reached: brief.reached } : {}), ...(brief.diagnosis ? { diagnosis: brief.diagnosis.id } : {}), went_in: [
+    // Which problem the turn was about and what its check found: with the brief below, what the learner's state is counted from (the Harness's state.js).
+    ...(item ? { item } : {}),
+    ...(problems.length ? { problems } : {}),
+    ...(brief ? { brief: { moment: brief.moment, move: brief.move || null, move_source: brief.move_source || null, by: brief.by || 'rules', flag: brief.flag || null, ...(brief.act ? { act: brief.act.act, tries: brief.act.tries, ...(brief.act.rule ? { rule: brief.act.rule } : {}) } : {}), ...(brief.was ? { was: brief.was } : {}), ...(brief.verdict ? { verdict: brief.verdict } : {}), ...(brief.basis ? { basis: brief.basis } : {}), ...(brief.forward ? { forward: brief.forward } : {}), ...(typeof brief.reached === 'boolean' ? { reached: brief.reached } : {}), ...(brief.diagnosis ? { diagnosis: brief.diagnosis.id } : {}), went_in: [
       ...decided(brief),
       ...(brief.misconceptions || []).map((item) => ({ kind: 'misconception', what: 'A misconception that may be behind it', text: item.description, source: sourceName(item.source) })),
       ...(brief.components || []).map((item) => ({ kind: 'skill', what: 'The part of the skill in play', text: item.description, source: sourceName(item.source) })),
@@ -107,7 +153,7 @@ export const keptTurnEvents = (turn) => turnEvents({ message: turn.message, firs
 const asRead = (text) => String(text ?? '').replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '$1/$2').replace(/\\[([]\s*/g, '').replace(/\s*\\[)\]]/g, '').replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/[ \t]+\n/g, '\n').trim();
 
 // The moment as the panel says it, after “The learner is”.
-const MOMENT_PHRASES = { attempt: 'giving an answer or some working', asks_answer: 'asking for the answer', stuck: 'stuck, with nothing tried yet', repeated: 'still not there after trying more than once', other: 'saying something else' };
+const MOMENT_PHRASES = { attempt: 'giving an answer or some working', asks_answer: 'asking for the answer', stuck: 'stuck, with nothing tried yet', repeated: 'still not there after trying more than once', disputes: 'standing by an answer the AI said isn’t right', understands: 'saying they have it, with nothing shown', progress: 'right on a step of the solution', other: 'saying something else' };
 
 /**
  * One turn's record, drawn once on a server (parts.js treeHtml) for a teacher's page: what the panel shows, in the same words, without
@@ -428,7 +474,7 @@ function watchPanel(config) {
 
   // What the model was given before it wrote anything: this moment, and only what it calls for.
   function onBrief(event) {
-    const moments = { attempt: 'giving an answer or some working', asks_answer: 'asking for the answer', stuck: 'stuck, with nothing tried yet', repeated: 'still not there after trying more than once', other: 'saying something else' };
+    const moments = { attempt: 'giving an answer or some working', asks_answer: 'asking for the answer', stuck: 'stuck, with nothing tried yet', repeated: 'still not there after trying more than once', disputes: 'standing by an answer the AI said isn’t right', understands: 'saying they have it, with nothing shown', progress: 'right on a step of the solution', other: 'saying something else' };
     const from = (source) => (source ? el('cite', 'source', source) : null);
     // Older records said these as bare words.
     const parts = event.went_in || [...(event.misconceptions || []), ...(event.components || []), ...(event.prior || []), ...(event.guidance || [])].map((text) => ({ text }));

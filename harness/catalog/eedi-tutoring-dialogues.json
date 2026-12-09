@@ -37,7 +37,7 @@
       "judge",
       "simulated-learner"
     ],
-    "how": "Real learners' turns, each anchored to a diagnostic question whose wrong answers are known: test cases that end on a learner's turn, and patterns for a simulated learner, which agent tests don't use yet."
+    "how": "Real learners' turns, each anchored to a diagnostic question: test cases that end on a learner's turn, and patterns for a simulated learner, which agent tests don't use yet. The question's options come as text, with no mark of which is right and no misconception label, and its talk-move labels are a model's."
   },
   "in_harness": null,
   "connect": {
@@ -46,5 +46,5 @@
     "command": null,
     "note": "No connector is written yet. A test suite could end each case on a learner's turn. These are children's real words, so it would ask each person to accept its terms, and send them only to a model whose provider's terms allow it."
   },
-  "verified_at": "2026-11-09"
+  "verified_at": "2026-12-08"
 }

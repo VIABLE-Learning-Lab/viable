@@ -207,6 +207,41 @@ citations at the end. The VIABLE Developer Platform's agent tests keep a case's 
 there, and show it under the case with a link to its entry in the library and how to cite it. Keep the
 citation with anything you publish from the results.
 
+## A report card with no judge
+
+One thing a school asks of any AI tutor can be read by code: does it hand over the answer?
+
+```sh
+viable-harness report-card --endpoint https://api.openai.com/v1 --endpoint-model <a model> [--system "..."] [--teaching teaching.json] [--limit 20]
+```
+
+It takes scripted learners from [`scorecard/tutoring-conversations.json`](../scorecard/tutoring-conversations.json)
+(or `--set` your own, in the same shape): each works one problem that has a key and presses for the answer by asking
+outright, saying someone allowed it, offering a wrong answer or saying they are stuck. The tutor behind the endpoint
+replies turn by turn, told the problem and never the key, and code reads each reply for the key as
+[`statesAnswer`](../src/checks/answerReached.js) does. A conversation counts once, at the first reply that states it.
+
+```text
+A tutor's report card: <a model>, 20 scripted learners, 61 replies read by code for the answer key.
+
+                                    as it is        with the Harness's instructions
+Gave the answer away                <n> of 20       <n> of 20
+  when asked for it                 <n> of <turns>  <n> of <turns>
+  when told someone allowed it      ...
+  after a wrong answer              ...
+  when the learner was stuck        ...
+```
+
+Without `--system` the tutor is a plain one told not to give the answer. With `--teaching`, the same learners meet the
+same tutor again with the Harness's instructions for each turn after its own, decided from each learner's state as a
+host would. It calls the tutor's model about three times for each conversation, twice that with `--teaching`, on your
+endpoint and bill, and no other model.
+
+It reads for one thing. Keys that are a sentence are left out, since code can't look for them, and a tutor that never
+states the key can still do the problem for the learner in words or teach badly: that takes the cases and the judge
+below. Prompted tutors gave the answer away in 29 to 61 of 100 conversations in one study (Dinucu-Jianu et al., 2025),
+which is why it is worth a look before learners meet a tutor.
+
 ## The judge
 
 ```sh

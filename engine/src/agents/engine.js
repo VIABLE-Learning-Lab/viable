@@ -23,7 +23,7 @@ import { sanitizeRequestPayloadForLogging } from '../utils/logRedaction.js';
 import { DEFAULT_VETTING_REVIEWER, GUARDRAIL_MODEL_CHECKS, agentStepTools, parallelPaths, routerRoutes } from './graph.js';
 import { learnerWords, reachedAmong } from '../../../harness/src/checks/answerReached.js';
 import { readReview, redraftTurns, replyText, reviewMessages, reviewRounds, vettingPromptSet, withLearnerMessage, withTeacher } from '../../../harness/src/checks/vetting.js';
-import { agentVettingControls, reasoningBudget, REVIEW_TOKENS, thinkingBudget, vettingModelOptions } from '../../../harness/src/utils/vettingControls.js';
+import { agentVettingControls, reasoningBudget, REVIEW_TOKENS, vettingModelOptions } from '../../../harness/src/utils/vettingControls.js';
 import { teacherNote } from '../../../harness/src/utils/teaching.js';
 import { instructionsBelow, replyChecks, reviewLine } from '../../../harness/src/policy.js';
 import { answerStream, citationOf, finalizeCitations, normalizeCitationMarks, SOURCE_STYLES, stripModelSourceList } from './citations.js';
@@ -1247,7 +1247,7 @@ const HANDLERS = {
     const byCode = (reply, which, last) => {
       if (!act) return null;
       drafts += 1;
-      const found = [...new Map((accepted.length ? accepted : ['']).flatMap((answer) => replyChecks({ reply, act: which, question: asked, answer, reached: Boolean(reached?.items?.length) })).filter((item) => !item.passed).map((item) => [item.id, item])).values()];
+      const found = [...new Map((accepted.length ? accepted : ['']).flatMap((answer) => replyChecks({ reply, act: which, question: asked, answer, reached: Boolean(reached?.items?.length), example: which === act.act ? act.example ?? null : null })).filter((item) => !item.passed).map((item) => [item.id, item])).values()];
       failedByCode.push(...found.map((item) => item.id));
       const failed = found.filter((item) => !(item.soft && drafts >= last));
       return failed.length ? { passed: false, verificationOutput: `FAIL (checked by code): ${failed.map((item) => item.tell).join(' ')}`, reason: failed.map((item) => item.tell).join(' ') } : null;

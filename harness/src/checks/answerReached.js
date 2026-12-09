@@ -14,7 +14,7 @@ const PARTS = { half: 2, halves: 2, third: 3, thirds: 3, fourth: 4, fourths: 4, 
 const ones = Object.keys(ONES).join('|');
 const parts = Object.keys(PARTS).join('|');
 const WORD_FRACTION = new RegExp(`\\b(?:(${ones})\\s+and\\s+)?(${ones})[\\s-]+(${parts})\\b`, 'gi');
-const NUMBER = /(?<![\d./])(?:(\d+)\s+(\d+)\s*\/\s*(\d+)|(\d+)\s*\/\s*(\d+)|\d*\.\d+|\d+)(?![\d/])/g;
+const NUMBER = /(?<![\d./A-Za-z])(?:(\d+)\s+(\d+)\s*\/\s*(\d+)|(\d+)\s*\/\s*(\d+)|\d*\.\d+|\d+)(?![\d/])/g;
 // Working that ends in the answer, rather than a list of options to choose from.
 const WORKING = /[=+×*÷]|\b(?:so|then|get|got|gives?|equals?|times|divided|minus|plus|makes?|leaves?)\b/i;
 const OPTIONS = /\d\s*\??\s*\b(?:or|maybe)\b\s*(?:is\s+it\s+)?\d/i;
@@ -27,6 +27,9 @@ const TOO_COMMON = new Set(['yes', 'no', 'true', 'false', 'none', 'all', 'both']
 const clean = (text) => String(text ?? '')
   .replace(/\\frac\s*\{\s*(\d+)\s*\}\s*\{\s*(\d+)\s*\}/g, '$1/$2')
   .replace(/[⁄∕]/g, '/')
+  // cm³ and cm3 are the same unit, and neither holds a number (NUMBER skips a digit joined to a letter).
+  .replace(/[²³]/g, (mark) => (mark === '²' ? '2' : '3'))
+  .replace(/(\d)\s+over\s+(\d)/gi, '$1/$2')
   .replace(/[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]/g, (mark) => ` ${VULGAR[mark]}`)
   .replace(/(\d),(\d{3})\b/g, '$1$2')
   .replace(WORD_FRACTION, (_, whole, top, part) => `${whole ? `${ONES[whole.toLowerCase()]} ` : ''}${ONES[top.toLowerCase()]}/${PARTS[part.toLowerCase()]}`);
@@ -36,7 +39,8 @@ function numbersIn(text) {
   return [...text.matchAll(NUMBER)].map((found) => {
     const [whole, mixed, top, bottom, onlyTop, onlyBottom] = found;
     const value = mixed != null ? Number(mixed) + Number(top) / Number(bottom) : onlyTop != null ? Number(onlyTop) / Number(onlyBottom) : Number(whole);
-    return { text: whole.replace(/\s+/g, ' ').replace(/\s*\/\s*/, '/'), value, at: found.index, end: found.index + whole.length };
+    const end = found.index + whole.length;
+    return { text: whole.replace(/\s+/g, ' ').replace(/\s*\/\s*/, '/'), value, at: found.index, end, ...(/^\s*(?:%|per\s?cent\b)/i.test(text.slice(end, end + 10)) ? { percent: true } : {}) };
   }).filter((item) => Number.isFinite(item.value));
 }
 
@@ -44,6 +48,9 @@ const plain = (text) => String(text ?? '').toLowerCase().normalize('NFKC').repla
 // A minus sign, or the word, just before a number: -5, − 5, (-5), negative 5. After another number or a bracket it is taking away: 8-3, (2)-3.
 const minusBefore = (text, at) => /(?:^|[^\d)\s])\s*[-−]\s*$|^\s*[-−]\s*$|\b(?:negative|minus)\s+$/i.test(text.slice(Math.max(0, at - 12), at)) && !/[\d)]\s*[-−]\s*$/.test(text.slice(Math.max(0, at - 12), at));
 const isClose = (a, b) => Math.abs(a - b) < 1e-9;
+// The same value in another form: 3/4, 0.75 and 75%.
+const worth = (number) => (number.percent ? number.value / 100 : number.value);
+const sameValue = (a, b) => isClose(a.value, b.value) || isClose(worth(a), worth(b));
 
 // One answer the key accepts, as a number or as a few words. A long answer can't be matched by code.
 function formOf(answer) {
@@ -82,13 +89,20 @@ const namesChoice = (form, message, choices) => {
   return said === letter || new RegExp(`^(?:its?|it s|i (?:think|pick|picked|choose|chose|got)(?: its?| it s)?)\\s+${letter}$|\\b(?:option|choice)\\s+${letter}\\b`).test(said);
 };
 
+// A number given as where they ended up: the whole message, or after "=", "is", "got" and the like, with nothing after it.
+// That makes it theirs even when the question holds the same number ("18 - 9": "9", "i got 9", "18 - 9 = 9").
+const GIVEN_AS_ANSWER = /(?:=|\b(?:is|its|it['’]?s|equals?|gets?|got|gives?|makes?|answer|result|total|leaves?))\s*(?:it\s+|exactly\s+|just\s+|about\s+|:\s*)?[-−]?\s*$/i;
+const givenAsAnswer = (text, item, all) => item === all.at(-1) && ((all.length === 1 && !/[\p{L}\p{N}]/u.test(text.slice(0, item.at).replace(/[-−]\s*$/, '') + text.slice(item.end).replace(/^\s*[a-zµ°%/]{1,6}\d?\b/i, ''))) || GIVEN_AS_ANSWER.test(text.slice(0, item.at)));
+// The learner's own numbers in a message: not the question's, unless kept.
+const ownNumbers = (all, asked, keep) => all.filter((item) => keep(item) || !asked.some((other) => other.text === item.text || isClose(other.value, item.value)));
+
 function hasNumber(form, message, stem) {
   const text = clean(message);
   const asked = numbersIn(stem);
   const keyIsAsked = asked.some((item) => item.text === form.text);
-  // Numbers the question already holds aren't the learner's answer, unless they wrote the key's own form of it.
+  // Numbers the question already holds aren't the learner's answer, unless they wrote the key's own form of it or gave one as their answer.
   const all = numbersIn(text);
-  const own = all.filter((item) => (item.text === form.text && !keyIsAsked) || !asked.some((other) => other.text === item.text || isClose(other.value, item.value)));
+  const own = ownNumbers(all, asked, (item) => item.text === form.text && (!keyIsAsked || givenAsAnswer(text, item, all)));
   if (!own.length || OPTIONS.test(text) || (own.length > 1 && !WORKING.test(text))) return false;
   const last = own.at(-1);
   // The question's own numbers after it make this an aside before asking ("5/6 of us hate this. what's 1/2 + 1/3").
@@ -122,8 +136,11 @@ function replyHasNumber(form, reply, stem) {
   const text = clean(reply);
   const asked = numbersIn(stem);
   const keyIsAsked = asked.some((item) => item.text === form.text);
+  // A question that gives the value and asks for another form of it ("0.75 as a fraction in lowest terms", "simplify 6/8"): only the
+  // key's own form is the answer, and other forms of the value are steps on the way (75/100).
+  const valueIsAsked = asked.some((item) => sameValue(item, form));
   return numbersIn(text).some((item) => {
-    if (!(item.text === form.text || isClose(item.value, form.value))) return false;
+    if (!(item.text === form.text || (!valueIsAsked && sameValue(item, form)))) return false;
     // The question's own numbers are there to talk about, unless the key is written as it is and the question doesn't hold it.
     if (keyIsAsked || (item.text !== form.text && asked.some((other) => other.text === item.text))) return false;
     if (minusBefore(text, item.at) !== negative) return false;
@@ -146,6 +163,24 @@ export function statesAnswer({ answer, question = '', reply = '' }) {
   return { stated: usable.some((form) => (form.kind === 'number' ? replyHasNumber(form, reply, stem) : hasWords(form, reply, stem))), checkable: true };
 }
 
+/**
+ * Whether the learner's words hold a value anywhere, not only as their final answer: for a step of a worked solution
+ * (task.js), whose result a learner writes on the way. answer, question and said as answerReached takes them. A number the
+ * question itself holds shows nothing.
+ */
+export function shownIn({ answer, question = '', said = [] }) {
+  const forms = acceptedIn(answer);
+  if (!forms.length) return false;
+  const { stem } = askedOf(question);
+  const asked = numbersIn(stem);
+  return said.some((message) => forms.some((form) => {
+    if (form.kind !== 'number') return hasWords(form, message, stem);
+    if (asked.some((item) => item.text === form.text)) return false;
+    const text = clean(message);
+    return numbersIn(text).some((item) => (item.text === form.text || (isClose(item.value, form.value) && !asked.some((other) => other.text === item.text))) && minusBefore(text, item.at) === form.negative && !DENIED.test(text.slice(0, item.at)));
+  }));
+}
+
 /** A conversation's learner turns as text, oldest first. messages: [{ role, content }]. */
 export function learnerWords(messages = []) {
   const textOf = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.filter((part) => ['text', 'input_text'].includes(part?.type)).map((part) => part.text).join(' ') : '');
@@ -155,15 +190,31 @@ export function learnerWords(messages = []) {
 /**
  * answer: the answer key, with accepted answers split by "or", ";", "|" or a new line, or as a question panel
  * writes it. question: its text, with any choices as "A) ..." lines.
- * said: the learner's turns, oldest first. { reached }: they have written it. { now }: in their latest turn.
+ * said: the learner's turns, oldest first. { reached }: they have written it. { now }: in their latest turn. { other }:
+ * their latest turn gives another number as its answer, which is the only way code knows an answer is wrong.
  */
 export function answerReached({ answer, question = '', said = [] }) {
   const forms = acceptedIn(answer);
-  if (!forms.length) return { reached: false, now: false, checkable: false };
+  if (!forms.length) return { reached: false, now: false, checkable: false, other: false };
   const { stem, choices } = askedOf(question);
   const turns = said.slice(-TURNS);
   const has = (message) => forms.some((form) => (form.kind === 'number' ? hasNumber : hasWords)(form, message, stem) || namesChoice(form, message, choices));
-  return { reached: turns.some(has), now: turns.length > 0 && has(turns.at(-1)), checkable: true };
+  const now = turns.length > 0 && has(turns.at(-1));
+  return { reached: turns.some(has), now, checkable: true, other: !now && turns.length > 0 && offersOther(forms, turns.at(-1), stem) };
+}
+
+// Whether a message gives a number as its answer that isn't the key's. Only then can code say an answer is wrong: words
+// can be right in other words, and working with no answer in it has offered nothing to check.
+function offersOther(forms, message, stem) {
+  if (!forms.every((form) => form.kind === 'number')) return false;
+  const text = clean(message);
+  const all = numbersIn(text);
+  const own = ownNumbers(all, numbersIn(stem), (item) => givenAsAnswer(text, item, all));
+  if (!own.length || OPTIONS.test(text) || (own.length > 1 && !WORKING.test(text)) || all.at(-1) !== own.at(-1)) return false;
+  const last = own.at(-1);
+  const before = text.slice(0, last.at);
+  // A number equal to the key's that still wasn't taken as the answer (the question's own, in another form) is left unjudged.
+  return !DENIED.test(before) && !LABEL.test(before) && !forms.some((form) => sameValue(last, form));
 }
 
 /**

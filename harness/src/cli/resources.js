@@ -1,5 +1,7 @@
 // viable-harness resources [list | get <id> | use <id>]: the catalog's connectors from the command line (docs/resources.md).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { starterTutor } from '../starterTutor.js';
+import { teachingSettings } from '../utils/teaching.js';
 import { parseArgs } from 'node:util';
 import { getResource, listResources, resourcesHome, useResource } from '../resources/index.js';
 
@@ -47,6 +49,13 @@ function printUse(used, values) {
     if (used.as.includes('judge')) console.error(`As a judge: viable-engine test agent.json cases.json --judge ${used.id}/<evaluator> --judge-model <model>. The evaluators: ${used.evaluators.join(', ')}.`);
   } else if (used.cases) {
     keep({ format: 'viable.agent-tests', cases: used.cases }, `Run it: viable-engine test agent.json ${values.out} --judge-model <model>`);
+  } else if (used.items) {
+    // A course package the Engine opens: one activity with the questions, each carrying its hints and steps for an AI beside it,
+    // and the help level a new activity starts with there.
+    const { title, ref } = used.question_set;
+    const tutor = starterTutor();
+    keep({ format: 'viable.course-package', version: 1, title, agents: [tutor], question_sets: [used.question_set], course: { title, activities: [{ title: used.lesson.slice(0, 120), agent_ref: tutor.ref, teaching: teachingSettings({ help: 'step_up' }), workspace: { panels: [{ id: 'questions', type: 'questions', set_ref: ref }] } }] }, attribution: creditLines(used) },
+      `${used.items.length} questions from ${used.lesson}${used.left_out ? ` (${used.left_out} problems left out: a figure, or no CC BY 4.0 in the file)` : ''}. Open it: viable-engine serve ${values.out}`);
   } else if (used.knowledge) {
     console.log(`A knowledge folder: ${used.knowledge}\nviable-engine run agent.json --input "..." --knowledge <kb-id>=${used.knowledge}`);
   } else if (used.manifest) {

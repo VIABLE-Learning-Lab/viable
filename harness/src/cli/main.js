@@ -23,17 +23,19 @@ import { showTestRun, testRunPage } from './testPage.js';
 import { CONNECTOR_OPTIONS, RESOURCES_USAGE, connectorChoices, creditLines, resourceOptions, resourcesCommand } from './resources.js';
 import { resourceJudge, useResource } from '../resources/index.js';
 import { MOMENT_USAGE, prepareCommand } from './prepare.js';
+import { RESEARCH_USAGE, exportCommand, replayCommand, reportCardCommand } from './research.js';
 import { printReview, reviewProject } from '../builders/review.js';
 import { findGuidance } from '../components/guidance.js';
 import { DESIGN_RULES, findDesigns } from '../designs.js';
 
-export const HARNESS_COMMANDS = ['review', 'guidance', 'prepare', 'check', 'test', 'draft-tests', 'tests-from-records', 'calibrate', 'misconceptions', 'components', 'catalog', 'resources', 'component', 'view', 'suggest', 'mcp', 'gateway', 'measure', 'xapi', 'validate', 'conformance', 'scorecard'];
+export const HARNESS_COMMANDS = ['review', 'guidance', 'prepare', 'replay', 'export', 'report-card', 'check', 'test', 'draft-tests', 'tests-from-records', 'calibrate', 'misconceptions', 'components', 'catalog', 'resources', 'component', 'view', 'suggest', 'mcp', 'gateway', 'measure', 'xapi', 'validate', 'conformance', 'scorecard'];
 
 const USAGE = `Usage:
   viable-harness review [<folder>] [--json]
   viable-harness guidance ["<a few words>"] [--json]
   viable-harness designs ["<a few words>"] [--json]
 ${MOMENT_USAGE}
+${RESEARCH_USAGE}
   viable-harness check --reply "..." [--message "..."] (--guideline "..." | --question "..." --answer-key "...")
                        [--key-concepts "a, b"] [--teaching teaching.json] [--section <id>] [--rewrite <n>]
                        --model <id> [--reviewer <id>] [--json]
@@ -67,6 +69,11 @@ review reads a project someone is building for learners, and says what a classro
 when something should be fixed before learners use it (docs/for-builders.md).
 prepare prints what a model should be given before it replies at this moment, chosen from the teaching settings; with
 --picker-model a small model reads the moment instead of rules.
+replay decides a conversation that already happened again, turn by turn, under the teaching settings given, and with
+--against says where another policy would have done otherwise; it calls no model. export prints records as one row per
+turn (CSV), as DataShop tutor transactions (--format datashop) or as how each study condition was delivered (--format fidelity).
+report-card has scripted learners press the tutor behind an endpoint for the answer, and reads each reply for the key with
+code, no judge; with --teaching it runs again with the Harness's instructions. It calls the tutor's model.
 check reviews one reply with VETTING (the reviewer is --reviewer, else --model); with --rewrite, a failed reply is
 rewritten by --model and reviewed again. test runs each case through the agent and has --judge-model rate the reply.
 draft-tests has --model draft cases from How the AI helps, for a person to read before they run; tests-from-records
@@ -153,6 +160,9 @@ export async function harnessMain(argv, host = {}) {
   if (argv[0] === 'gateway') return gatewayCommand(argv.slice(1));
   if (argv[0] === 'resources') return resourcesCommand(argv.slice(1));
   if (argv[0] === 'prepare') return prepareCommand(argv.slice(1));
+  if (argv[0] === 'replay') return replayCommand(argv.slice(1));
+  if (argv[0] === 'export') return exportCommand(argv.slice(1));
+  if (argv[0] === 'report-card') return reportCardCommand(argv.slice(1));
   if (argv[0] === 'component' && ['new', 'try', 'add'].includes(argv[1])) return componentCommand(argv.slice(1));
   const { values, positionals } = parseArgs({
     args: argv,

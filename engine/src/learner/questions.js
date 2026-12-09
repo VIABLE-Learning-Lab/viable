@@ -16,13 +16,15 @@
  *             length, transcribed and scored in Coding; rubric: what counts as a good answer
  * A short or open item with a model answer may show it once the learner has written their own
  * (show_model), to check against.
- * Each item may name a skill (for mastery and knowledge tracing), points, hints and an explanation.
+ * Each item may name a skill (for mastery and knowledge tracing), points, hints and an explanation, and for the AI beside it
+ * a worked solution in steps and the wrong answers it commonly gets with what each shows (the Harness's task.js reads them:
+ * a step got right is seen, a hint is pointed at the step that comes next, a listed wrong answer is named).
  * Keys never leave the server: pages get publicItems(), answers are graded by gradeResponse(), and the
  * AI sees a key only where a step names it (context.answer_key, for a VETTING step).
  */
 const agentError = (message, status = 400, code = 'agent_error') => Object.assign(new Error(message), { status, code });
 
-export const QUESTION_LIMITS = Object.freeze({ items: 200, prompt: 4000, choice: 500, choices: 12, accept: 20, hints: 5, hint: 1000, explanation: 3000, skill: 80, title: 120, response: 8000, draftSource: 60000, draftCount: 30, draftDocuments: 10, extractCount: 60, spokenMin: 15, spokenMax: 180, spokenDefault: 60, rubric: 2000 });
+export const QUESTION_LIMITS = Object.freeze({ items: 200, prompt: 4000, choice: 500, choices: 12, accept: 20, hints: 5, hint: 1000, explanation: 3000, steps: 8, does: 300, gives: 120, wrong: 8, shows: 300, skill: 80, title: 120, response: 8000, draftSource: 60000, draftCount: 30, draftDocuments: 10, extractCount: 60, spokenMin: 15, spokenMax: 180, spokenDefault: 60, rubric: 2000 });
 export const ITEM_TYPES = ['single', 'multiple', 'fill', 'cloze', 'order', 'short', 'open', 'code', 'spoken'];
 const line = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const block = (value, max) => String(value ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
@@ -98,6 +100,16 @@ export function normalizeItem(input, index, used = new Set()) {
   if (hints.length) item.hints = hints;
   const explanation = block(input.explanation, QUESTION_LIMITS.explanation);
   if (explanation) item.explanation = explanation;
+  // A worked solution: what each step does, what it gives (a key like the answer: never on a page), and a hint for it if its author wrote one.
+  const steps = (Array.isArray(input.steps) ? input.steps : []).slice(0, QUESTION_LIMITS.steps)
+    .map((step) => ({ does: line(typeof step === 'string' ? step : step?.does, QUESTION_LIMITS.does), gives: line(step?.gives, QUESTION_LIMITS.gives), hint: line(step?.hint, QUESTION_LIMITS.hint) }))
+    .filter((step) => step.does).map(({ gives, hint, ...step }) => ({ ...step, ...(gives ? { gives } : {}), ...(hint ? { hint } : {}) }));
+  if (steps.length) item.steps = steps;
+  // Wrong answers this question commonly gets, and what each shows about the learner's thinking.
+  const wrong = (Array.isArray(input.wrong) ? input.wrong : []).slice(0, QUESTION_LIMITS.wrong)
+    .map((entry) => ({ answer: line(entry?.answer, QUESTION_LIMITS.choice), shows: line(entry?.shows, QUESTION_LIMITS.shows), misconception: line(entry?.misconception, 64) }))
+    .filter((entry) => entry.answer && entry.shows).map(({ misconception, ...entry }) => ({ ...entry, ...(misconception ? { misconception } : {}) }));
+  if (wrong.length) item.wrong = wrong;
   // A model answer to check against, shown once the learner has written theirs.
   if (['short', 'open'].includes(item.type) && item.answer.model && input.show_model === true) item.show_model = true;
   return item;
@@ -130,9 +142,9 @@ function shuffled(item) {
   return list.every((choice, i) => choice.id === item.answer.order[i]) ? [...list.slice(1), list[0]] : list;
 }
 
-/** What a page may show of an item: everything but its key, hints and explanation (they come one at a time, or with feedback), and its scoring notes. */
+/** What a page may show of an item: everything but its key, hints and explanation (they come one at a time, or with feedback), its scoring notes, and its worked solution and wrong answers, which are keys too. */
 export function publicItem(item) {
-  const { answer: _answer, explanation: _explanation, hints, rubric: _rubric, ...rest } = item;
+  const { answer: _answer, explanation: _explanation, hints, rubric: _rubric, steps: _steps, wrong: _wrong, ...rest } = item;
   return { ...rest, ...(item.type === 'order' ? { choices: shuffled(item) } : {}), hints: hints ? hints.length : 0, gradable: gradable(item), ...(item.type === 'cloze' ? { blanks: item.answer.blanks.length } : {}) };
 }
 export const gradable = (item) => !['open', 'code', 'spoken'].includes(item.type) && !(item.type === 'short' && !item.answer.accept);

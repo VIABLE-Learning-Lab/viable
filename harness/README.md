@@ -62,6 +62,15 @@ const result = await check({ turn, reply, reviewer: 'a-second-model' }); // afte
 await record({ turn, result, learner: 'L-7F3KQ2', store });              // after: what happened
 ```
 
+Keep what `record` returns and the next turn is decided from it: after two questions in a row a hint comes, a checked
+answer stays checked when a learner insists, and a draft that gave too much away is named to the next turn
+([what the learner has done so far](docs/policy.md#what-the-learner-has-done-so-far)).
+
+```js
+state = nextState(state, (await record({ turn, result, learner, store })).turns[0]);
+const next = await prepare({ teaching, message, history, state });
+```
+
 **Another harness.** If yours can add to the system prompt before a turn, call `prepare` there and `check` after it. An MCP tool or a
 Skill is advice an assistant may ignore; the gateway, your own calls and the [Engine](../engine/README.md) guarantee it runs.
 
@@ -71,7 +80,7 @@ Skill is advice an assistant may ignore; the gateway, your own calls and the [En
 | --- | --- | --- | --- |
 | Before the reply | **Context** | What should it have in mind at this moment, and nothing more? | what the teacher decided ([How the AI helps](skills/writing-how-the-ai-helps/SKILL.md)); standards and misconceptions from [open resources](docs/resources.md); teaching moves, each with its source; what this learner just did |
 | Before the reply | **Rules** | What may it see and do here? | how far it may help; which tools are off, removed rather than only told; no learner's identity; answer keys that reach only the reviewer |
-| While it works | **Loop** | What happens next? | counts tries, changes approach when a learner keeps failing, brings in the teacher and flags it; with a ladder, [code decides](docs/policy.md) whether a turn gets a question, a hint or a worked example |
+| While it works | **Loop** | What happens next? | counts tries, changes approach when a learner keeps failing, brings in the teacher and flags it; with a ladder, [code decides](docs/policy.md) whether a turn gets a question, a hint or a worked example, from the tries and, where a record is kept, the help already given |
 | After the reply | **Checks** | Did it meet the bar? | code first, which stops a draft that states the answer key; then [VETTING](skills/checking-replies-with-vetting/SKILL.md), which reviews a reply against a policy the learner never sees; [agent tests](docs/agent-tests.md) on your own agent before learners meet it, from your own cases or [open benchmarks](docs/resources.md), with judges you can compare against people |
 | After the reply | **Evidence** | What happened, did it help, what should change? | records tied to what went in; [measures](docs/xapi.md) with their definitions; suggested changes a teacher accepts or declines |
 
@@ -117,7 +126,7 @@ projects with no false alarm, and code names the faulty procedure behind 70% of 
 ([the scorecard](docs/scorecard.md)).
 
 <p align="center">
-  <img src="../docs/images/scorecard.svg" width="100%" alt="The scorecard at a glance. Eight guarantees hold on 4,439 checks, among them that a learner's words never enter what the model is told, that an answer key reaches only the reviewer, and that a reply stating the key is stopped by code. On the test half of each set, the rules read 83 percent of 150 English messages as labelled, review finds 87 percent of 53 planted problems with no false alarm, code names the procedure behind 70 percent of 80 wrong answers, and rules decide the step a turn requires on 90 percent of 345 turns.">
+  <img src="../docs/images/scorecard.svg" width="100%" alt="The scorecard at a glance. Eight guarantees hold on 4,439 checks, among them that a learner's words never enter what the model is told, that an answer key reaches only the reviewer, and that a reply stating the key is stopped by code. On the test half of each set, the rules read 83 percent of 150 English messages as labelled, review finds 87 percent of 53 planted problems with no false alarm, code names the procedure behind 70 percent of 80 wrong answers, and rules decide the step a turn requires on 92 percent of 345 turns.">
 </p>
 
 The largest single gain comes from telling a model what the teacher decided before it replies. On 50 learner messages
@@ -138,7 +147,7 @@ take from them, credits them, and measures whether it helped. It carries their o
 
 ## Reference
 
-[How it works](docs/how-it-works.md) · [A teaching policy in code](docs/policy.md) · [With your stack](docs/with-your-stack.md) · [MCP](docs/mcp.md) · [Skills](skills/) · [Agent tests](docs/agent-tests.md) · [Scorecard](docs/scorecard.md) ·
+[How it works](docs/how-it-works.md) · [A teaching policy in code](docs/policy.md) · [Run a study with it](docs/studies.md) · [With your stack](docs/with-your-stack.md) · [From Python](docs/python.md) · [MCP](docs/mcp.md) · [Skills](skills/) · [Agent tests](docs/agent-tests.md) · [Scorecard](docs/scorecard.md) ·
 [Ways to arrange an activity](docs/designs.md) · [Add your research](docs/add-your-research.md) · [Components](docs/components.md) · [Open resources](docs/resources.md) · [Catalog](docs/catalog.md) · [xAPI](docs/xapi.md) ·
 [Conformance](conformance/README.md)
 

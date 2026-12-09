@@ -9,7 +9,7 @@ import hardMoments from '../../../harness/src/tasks/hardMoments.js';
 import { suggestion, treeHtml } from '../../../harness/src/ui/parts.js';
 import { TRACE_CSS, turnTree } from '../learner/watch.js';
 import { VIEW_CSS, viewParts } from '../../../harness/src/view.js';
-import { answersSoFar } from '../learner/logic.js';
+import { answersSoFar, recordsLines } from '../learner/logic.js';
 import { activityKeys } from '../server/library.js';
 import { showCode } from '../server/classList.js';
 import { activityIn } from './activity.js';
@@ -148,7 +148,25 @@ ${list.map((turn) => `<div class="turn">${turn.first || turn.signals?.source ===
 </details>`).join('')}`;
 }
 
-function learnerView({ code, courseTitle, person, section, activities, sets, work, cut, shown, records = false }) {
+// What the records show of one learner in one activity, as counts: what they have shown of each skill, the problem they
+// were last on, and what the rules would give next. The state the AI beside the activity reads on its next turn.
+// set: where the teacher's word on a skill is sent ({ code, learner }), on a host that keeps it. The words are
+// recordsLines' (learner/logic.js), which the Developer Platform's page for a learner's work shows too.
+function recordsShow(activity, state, sets, now, answers = {}, set = null) {
+  const panels = (activity.workspace?.panels || []).filter((panel) => panel.type === 'questions').map((panel) => ({ panel, set: sets.find((entry) => entry.ref === panel.set_ref) }));
+  const shown = recordsLines({ state, panels, answers, prefix: activity.key, now });
+  if (!shown) return '';
+  // The teacher's own word on a skill, where they know more than the answers show: it stands until they go back to the count.
+  const word = (name, mastered, words) => `<button class="v-btn is-small" type="button" data-api="POST courses/${esc(set.code)}/progress/${esc(set.learner)}/skills" data-body='${esc(JSON.stringify({ activity: activity.key, skill: name, mastered }))}' data-said="${mastered === null ? 'Back to the count.' : 'Kept. It counts from now.'}">${words}</button>`;
+  const yours = (skill) => (!set ? '' : skill.set_by ? word(skill.name, null, 'Go back to the count') : skill.mastered ? word(skill.name, false, 'Not yet, in my view') : word(skill.name, true, 'They have this'));
+  return `<div data-say-box><h3>What the records show</h3>
+${shown.skills.length ? `<ul class="shown">${shown.skills.map((skill) => `<li><span><strong>${esc(skill.name)}</strong>: ${esc(skill.shown)}${skill.mastered ? ' · <span class="v-mark pass">Mastered</span>' : ''}${skill.set_by ? ` · you said ${skill.mastered ? 'they have it' : 'not yet'}${skill.set_at ? `, ${when(skill.set_at)}` : ''}` : ''}</span>${yours(skill)}</li>`).join('')}</ul>` : ''}
+${shown.on ? `<p class="v-note">${esc(shown.on)}</p>` : ''}
+${shown.next ? `<p class="v-note">${esc(shown.next)}</p>` : ''}
+<p class="v-note">${esc(shown.note)} ${set && shown.skills.length ? `${esc(shown.yours)} ` : ''}The AI beside this activity reads the same counts.</p>${set ? say() : ''}</div>`;
+}
+
+function learnerView({ code, courseTitle, person, section, activities, sets, work, cut, shown, records = false, canSet = false, now = new Date().toISOString() }) {
   const who = person.name || showCode(person.code);
   const touched = activities.filter((activity) => work.progress[activity.key] || work.turns[activity.key]?.length);
   const untouched = activities.filter((activity) => !touched.includes(activity));
@@ -161,6 +179,7 @@ ${touched.length ? touched.map((activity) => {
     const state = row?.done_at ? `Done ${when(row.done_at)}${DONE_HOW[row.done_how] ? ` (${DONE_HOW[row.done_how]})` : ''}` : row?.opened_at ? `Started ${when(row.opened_at)}, last worked ${when(row.last_at)}` : '';
     return `<section class="block work" aria-labelledby="w-${esc(activity.key)}" id="activity-${esc(activity.key)}"><h2 id="w-${esc(activity.key)}">${esc(activity.title)}</h2>${state ? `<p class="v-note">${state}</p>` : ''}
 ${(activity.workspace?.panels || []).map((panel) => panelWork(panel, { drafts: work.drafts[activity.key] || {}, answers: work.answers[activity.key] || {}, notes: work.notes[activity.key] || {} }, sets)).join('')}
+${recordsShow(activity, work.states?.[activity.key], sets, now, work.answers[activity.key] || {}, canSet ? { code, learner: person.id } : null)}
 ${conversations(work.turns[activity.key] || [], who, records ? code : null)}</section>`;
   }).join('') : '<p class="v-empty block">Nothing here yet.</p>'}
 ${touched.length && untouched.length ? `<p class="v-note block">Not started: ${esc(untouched.map((activity) => activity.title).join(', '))}.</p>` : ''}`;
@@ -169,6 +188,8 @@ ${touched.length && untouched.length ? `<p class="v-note block">Not started: ${e
 const WORK_CSS = `.facts{margin:8px 0 0}
 .work{display:grid;gap:10px}
 .work h3{margin-top:10px;font-size:1rem;font-weight:600;letter-spacing:0}
+.shown{display:grid;gap:6px;margin:0;padding-left:1.2em}
+.shown li>span{margin-right:10px}
 .work h4{margin-top:4px;color:var(--muted);font-size:.8125rem;font-weight:600}
 .text{padding:10px 12px;border-radius:var(--radius-sm);background:var(--field-mist);color:var(--public-ink);white-space:pre-wrap;overflow-wrap:anywhere}
 .answers{display:grid;gap:12px;margin:0;padding-left:1.4em}
@@ -275,7 +296,7 @@ async function learnerBody({ library, classes, records }, match) {
   if (!person) throw refused('That learner isn’t in this course anymore.', 404, 'learner_not_found');
   const section = (await classes.sections(code)).find((item) => item.id === person.section)?.name || null;
   const { work, cut, shown } = await records.work(code, person.id);
-  return { title: `${person.name || showCode(person.code)} · ${doc.course.title}`, css: `${WORK_CSS}\n${TRACE_CSS}\n.behind{margin:6px 0 4px}.behind>summary{color:var(--ink-blue);font-size:.875rem}.behind[open]>summary{margin-bottom:8px}`, body: learnerView({ records: Boolean(records?.turn),  code, courseTitle: doc.course.title, person, section, activities: activitiesIn(doc), sets: doc.question_sets || [], work, cut, shown }) };
+  return { title: `${person.name || showCode(person.code)} · ${doc.course.title}`, css: `${WORK_CSS}\n${TRACE_CSS}\n.behind{margin:6px 0 4px}.behind>summary{color:var(--ink-blue);font-size:.875rem}.behind[open]>summary{margin-bottom:8px}`, body: learnerView({ records: Boolean(records?.turn), canSet: Boolean(records?.setSkill), code, courseTitle: doc.course.title, person, section, activities: activitiesIn(doc), sets: doc.question_sets || [], work, cut, shown }) };
 }
 
 // An activity's evidence, and what it suggests. What was accepted comes back only on what learners did since.
@@ -342,5 +363,21 @@ export const progressPages = [
     ]
   },
   { id: 'course-look', title: 'What to look at', section: 'courses', nav: false, match: /^courses\/([\w-]+)\/progress\/look$/, render: withForms(lookBody), api: [] },
-  { id: 'course-work', title: 'A learner’s work', section: 'courses', nav: false, match: /^courses\/([\w-]+)\/progress\/(lrn_[\w-]+)$/, render: withForms(learnerBody), api: [] }
+  {
+    id: 'course-work', title: 'A learner’s work', section: 'courses', nav: false, match: /^courses\/([\w-]+)\/progress\/(lrn_[\w-]+)$/, render: withForms(learnerBody),
+    api: [
+      // The teacher's word on one of a learner's skills: mastered true or false, or null to go back to the count.
+      ['POST', /^courses\/([\w-]+)\/progress\/(lrn_[\w-]+)\/skills$/, async ({ library, classes, records, user }, match, body) => {
+        const { doc, code } = await courseAt(library, match[1]);
+        if (!records?.setSkill) throw refused('This server has no store, so nothing can be changed here.', 409, 'no_store');
+        if (!(await classes.people(code)).some((item) => item.id === match[2])) throw refused('That learner isn’t in this course anymore.', 404, 'learner_not_found');
+        const activity = activitiesIn(doc).find((item) => item.key === body?.activity);
+        if (!activity) throw refused('That activity isn’t in this course anymore.', 404, 'activity_not_found');
+        const skill = typeof body?.skill === 'string' ? body.skill.trim().slice(0, 120) : '';
+        if (!skill || ![true, false, null].includes(body?.mastered ?? null)) throw refused('Say which skill, and whether they have it.', 400, 'invalid_skill');
+        await records.setSkill(code, match[2], activity.key, { skill, mastered: body.mastered ?? null }, user?.name || 'teacher');
+        return {};
+      }]
+    ]
+  }
 ];

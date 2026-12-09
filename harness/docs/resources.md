@@ -22,7 +22,7 @@ Every entry in the [catalog](catalog.md) says in `connect` how far it is connect
 | --- | --- |
 | 0. Listed | the entry says what it is, its license, and why it goes no further |
 | 1. Fetchable | `viable-harness resources get <id>` brings it down, once its license is shown and accepted |
-| 2. Connected | it has an effect in one command: a test suite, a judge, a calibration set, a knowledge folder, a context lookup or a measure |
+| 2. Connected | it has an effect in one command: a test suite, a judge, a calibration set, problems, a knowledge folder, a context lookup or a measure |
 | 3. Built in | in the core, with no download |
 
 A copy comes from its makers to `~/.viable-harness/resources/<id>/` (or `--dir`), never into this
@@ -38,6 +38,7 @@ with their results, and each case a suite makes says where it came from
 | test suite | Testing an agent: each record becomes a case, the agent replies to it, and a judge model checks the reply against the case's rubric | `viable-engine test agent.json --suite gsm8k --limit 20 --judge-model <model>` |
 | judge | Testing an agent: your judge model rates each reply with the evaluator's prompts in place of the case's rubric | `viable-engine test agent.json cases.json --judge learning-commons-evaluators/tone-appropriateness --judge-model <model>` |
 | calibration set | Checking a judge: your judge model rates replies that people already rated, and the result says how often the two agree | `viable-harness calibrate --set mrbench --judge-model <model>` |
+| problems | Setting up an activity: a lesson's problems become a question set, each with its answer, its authors' hints, the steps a learner's progress is read against and its skills | `viable-harness resources use oatutor --subject "Elementary Algebra" --unit 1.6 --out oatutor.json`, then `viable-engine serve oatutor.json` |
 | knowledge folder | While the AI teaches: files an agent's Knowledge step searches and cites | `viable-engine run agent.json --input "..." --knowledge <kb-id>=resource:wwc-practice-guides` |
 | context lookup | Setting up an activity: a standard found here goes into its teaching settings | `viable-harness resources use learning-commons-knowledge-graph "adding fractions" --grade 5` |
 | measure | After, over learners' records | `viable-harness resources get pybkt`, then its README |
@@ -119,7 +120,7 @@ data themselves. Ask the authors to review it before you claim anything about th
        get.save('data.jsonl', await get.text('https://raw.githubusercontent.com/owner/repo/<commit>/data.jsonl'));
      },
      use({ read }, { limit }) {
-       return { cases: [] };  // or { judge }, { cases, labels, people }, { knowledge }, { manifest }
+       return { cases: [] };  // or { judge }, { cases, labels, people }, { items, question_set }, { knowledge }, { manifest }
      }
    };
    ```
