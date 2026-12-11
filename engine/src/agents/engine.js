@@ -386,7 +386,7 @@ function summarizeOutput(node, output, ctx) {
       ...(node.type === 'input' ? { message: String(safeOutput.message ?? '').slice(0, 4000), ...(typeof safeOutput.content === 'string' ? { content: safeOutput.content.slice(0, 4000) } : {}), ...(safeOutput.history_summary ? { history_summary: safeOutput.history_summary } : {}) } : {}),
       ...(node.type === 'output' ? { text: String(safeOutput.text ?? '').slice(0, 4000), attachments: safeOutput.attachments, ...(safeOutput.citations ? { citations: safeOutput.citations } : {}), ...(safeOutput.data !== undefined ? { data: safeOutput.data } : {}) } : {})
     } : safeOutput;
-  } catch (_) {
+  } catch {
     return { unserializable: true };
   }
 }
@@ -494,7 +494,7 @@ function safeUrl(value) {
 function boundedTraceValue(value, limit = 2000) {
   const safe = sanitizeBinaryValues(value);
   let json;
-  try { json = JSON.stringify(safe); } catch (_) { return { unserializable: true }; }
+  try { json = JSON.stringify(safe); } catch { return { unserializable: true }; }
   if (json === undefined) return null;
   return json.length > limit ? { truncated: true, preview: json.slice(0, limit) } : safe;
 }
@@ -2338,7 +2338,7 @@ function historyForLlmNode(messages, cfg, models) {
   let capabilities = {};
   try {
     capabilities = models.resolveChat(cfg.model, cfg.provider).metadata?.capabilities || {};
-  } catch (_) {
+  } catch {
     if (cfg.includeHistoryMedia !== false) return messages;
   }
   const allowImages = cfg.includeHistoryMedia !== false && Boolean(capabilities.images);
@@ -2409,8 +2409,8 @@ function mapModelParams(cfg, models) {
 // follows, so downstream nodes can read node.json.<field> by name.
 function compareValues(left, op, right) {
   switch (op) {
-    case '==': return left == right; // eslint-disable-line eqeqeq
-    case '!=': return left != right; // eslint-disable-line eqeqeq
+    case '==': return left == right;
+    case '!=': return left != right;
     case '>': return Number(left) > Number(right);
     case '<': return Number(left) < Number(right);
     case '>=': return Number(left) >= Number(right);
@@ -2418,7 +2418,7 @@ function compareValues(left, op, right) {
     case 'contains': return String(left ?? '').includes(String(right ?? ''));
     case 'truthy': return Boolean(left);
     case 'falsy': return !left;
-    default: return left == right; // eslint-disable-line eqeqeq
+    default: return left == right;
   }
 }
 
@@ -2659,10 +2659,10 @@ function safeParseJson(text) {
   if (typeof text !== 'string') return null;
   try {
     return JSON.parse(text);
-  } catch (_) {
+  } catch {
     const match = text.match(/\{[\s\S]*\}/);
     if (match) {
-      try { return JSON.parse(match[0]); } catch (_) { /* fall through */ }
+      try { return JSON.parse(match[0]); } catch { /* fall through */ }
     }
     return null;
   }

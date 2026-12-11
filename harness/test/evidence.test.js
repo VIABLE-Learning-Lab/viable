@@ -29,3 +29,8 @@ test('the report holds the share each tutor of experiment 1 did as required, for
     assert.ok(page.includes(shown), `${model}, ${tutor}: ${shown} isn't in the report`);
   }
 });
+
+test('the report on help and holding shows each table as the kept conversations give it', () => {
+  const page = readFileSync(new URL('../evals/help-and-hold/README.md', import.meta.url), 'utf8');
+  for (const line of run('../evals/help-and-hold/report.mjs').split('\n').filter((line) => /^(\||- )/.test(line))) assert.ok(page.includes(line.replace(/^- /, '')), `this line isn't in the report: ${line}`);
+});

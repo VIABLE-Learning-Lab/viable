@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { answerReached, reachedAmong } from './checks/answerReached.js';
-import { readReview, vettingPromptSet, withTeacher } from './checks/vetting.js';
+import { vettingPromptSet, withTeacher } from './checks/vetting.js';
 import { parseSafetyPrefix, parseSimpleVerificationResult, parseVerificationResult } from './checks/vettingPrompts.js';
 import { teacherNote, teachingContext } from './utils/teaching.js';
 import { measureLearner } from './measures.js';
@@ -19,7 +19,6 @@ export const SUITES = ['formats', 'teaching', 'vetting', 'measures', 'xapi'];
 // examples/ is beside this folder in the repository, and inside it in the package.
 const fixture = (file) => { const here = new URL(file, ROOT); return file.startsWith('examples/') && !existsSync(here) ? new URL(file, REPOSITORY) : here; };
 const failure = (error) => ({ error: true, message: String(error?.message || error) });
-const NO_USAGE = { prompt: 0, completion: 0, total: 0 };
 
 // What a teacher's settings make of a reply step's instructions, and of a review's, without running a graph.
 // The Engine's conformance runs the same cases through a real run, so both have to agree.

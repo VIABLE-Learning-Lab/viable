@@ -46,7 +46,7 @@ if (document.getElementById('ws') && panels.length) {
       make(shown, shown.find((panel) => step.panels.includes(panel.id)) || shown[0], stepper(data, shown, () => shell));
       shell.showStep(step.panels);
       window.VIABLE_CHAT?.redraw?.();
-    } catch (error) { make(); }
+    } catch { make(); }
     shell.start();
   };
   window.VIABLE_WS = {

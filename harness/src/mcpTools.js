@@ -10,7 +10,7 @@ import { teachingContext, teachingSettings } from './teaching.js';
 import { KINDS, validateDocument } from './validate.js';
 import { CITATIONS, MASTERY_STREAK, METRICS, SESSION_GAP_MINUTES, WHEEL_SPIN_ATTEMPTS, WRITING, measureLearner } from './measures.js';
 import { findMisconceptions } from './utils/misconceptions.js';
-import { COMPONENTS, GUIDANCE, SLOTS } from './components/index.js';
+import { COMPONENTS, SLOTS } from './components/index.js';
 import { findGuidance } from './components/guidance.js';
 import { DESIGN_RULES, findDesigns } from './designs.js';
 import { CATALOG_KINDS, searchCatalog } from './catalog.js';
@@ -103,7 +103,8 @@ export function mcpTools({ checkReply, runAgent, draftCases, runAgentTests, endp
       async run(a) {
         const kept = Array.isArray(a.turns) ? a.turns : [];
         const turn = await prepare({ task: a.task ?? 'tutoring', teaching: a.teaching ?? null, section: a.section ?? null, message: a.message ?? '', history: a.history ?? [], whole: a.whole === true, records: a.records ?? [], ...(a.item ? { item: a.item } : {}), ...(kept.length || a.item ? { state: learnerState(kept), now: new Date().toISOString() } : {}), ...(a.strategy ? { strategy: a.strategy } : {}), ...(a.goal ? { goal: a.goal } : {}) });
-        const { teaching: _teaching, history: _history, message: _message, learners: _learners, question: _question, answer: _answer, step, ...rest } = turn;
+        const { step } = turn;
+        const rest = Object.fromEntries(Object.entries(turn).filter(([name]) => !['teaching','history','message','learners','question','answer','step'].includes(name)));
         // keep: this turn as a record keeps it, for the next call's turns. What a step gives stays here.
         const data = { ...rest, ...(step ? { step: { done: step.done, of: step.of } } : {}), ...(turn.moment ? { keep: (await record({ turn })).turns[0] } : {}) };
         const summary = turn.instructions

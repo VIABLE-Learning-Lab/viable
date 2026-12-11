@@ -70,7 +70,7 @@ function ladderPart(current, ladder = null) {
 ${set ? '' : `<label class="unset"><input type="radio" name="teaching.help" value="" form="${FORM}" checked><span>Not set: the AI’s own instructions decide</span></label>`}
 ${HELP_LADDER.map(says).join('')}
 <div class="ladder-steps" data-show-when="teaching.help=ask_first;teaching.help=hint;teaching.help=step_up;teaching.help=explain" data-form="${FORM}"${['ask_first', 'hint', 'step_up', 'explain'].includes(set) ? '' : ' hidden'}>
-<label class="toggle"><input type="checkbox" name="teaching.ladder" form="${FORM}"${ladder ? ' checked' : ''}><span><strong>Hold each step by counting tries</strong><small>A question before any try, a hint after one try, a worked example after two, and never more than this level allows: asks only ever asks, and hints never shows an example. Code counts the tries and the help already given, and decides each turn’s step before the AI writes, so the AI only words it. With a question open, a try is an answer the page has checked. Off, the AI judges for itself when each step has come.</small></span></label>
+<label class="toggle"><input type="checkbox" name="teaching.ladder" form="${FORM}"${ladder ? ' checked' : ''}><span><strong>Hold each step by counting tries</strong><small>A question first; a hint after one try, or after two questions that brought nothing new; a worked example after two tries, or after two hints to a learner who has tried. Never more than this level allows: asks only ever asks, and hints never shows an example. Code counts the tries and the help already given, and decides each turn’s step before the AI writes, so the AI only words it. With a question open, a try is an answer the page has checked. Off, the AI judges for itself when each step has come.</small></span></label>
 </div>
 <p class="v-note">At every level it says so when a learner has it, and with a question open, an AI with a reviewer never gives that question’s answer.</p>
 <p class="v-note ladder-changes">What this changes: one paragraph of what the AI is told with every message (it lights up beside these settings) and what its reviewer holds a reply to. Not the AI, and not its steps.</p>
@@ -116,41 +116,7 @@ function toolsOf(agent) {
 
 // --- The page ------------------------------------------------------------------------------------------
 
-function kindFields(activity, doc, code, locked, simple, asked) {
-  // A host that keeps no reading without its PDF is asked for one when the activity opens.
-  const kind = asked === 'reading' && !activity.workspace ? 'reading' : kindOfActivity(activity);
-  if (kind === 'several') {
-    return `<p class="notice">This activity has ${activity.workspace.panels.length} panels${activity.workspace.steps?.length ? ` in ${activity.workspace.steps.length} steps` : ''} from its package. They stay as they are here. To change them, ${simple ? 'open this course on the VIABLE Developer Platform' : 'change the package on the VIABLE Developer Platform and add it again'}.</p>`;
-  }
-  const panel = activity.workspace?.panels?.[0] || {};
-  const sets = doc.question_sets || [];
-  return `${oneOf('kind', 'What learners do', kind, Object.entries(KIND_WORDS).map(([value, label]) => ({ value, label }))).replaceAll('type="radio"', `type="radio" form="${FORM}"`)}
-<div class="kind-fields" data-show-when="kind=questions" data-form="${FORM}">
-${sets.length ? choose('panel.set_ref', 'Which questions', panel.set_ref || sets[0].ref, sets.map((set) => ({ value: set.ref, label: `${set.title} (${(set.items || []).length})` })), { form: FORM }) : '<p class="v-note">No questions yet: saving makes a set to fill in.</p>'}
-${sets.length ? `<div class="actions">${sets.map((set) => `<a class="v-btn is-small" href="/console/courses/${esc(code)}/questions/${esc(set.ref)}">Edit ${esc(set.title)}</a>`).join('')}</div>` : ''}
-${choose('panel.feedback', 'When they find out', panel.feedback || 'each', [{ value: 'each', label: 'After each answer' }, { value: 'end', label: 'Once all are answered' }, { value: 'none', label: 'Never: it’s a test' }], { form: FORM })}
-${text('panel.tries', 'Tries per question', panel.tries ?? 3, { type: 'number', min: 0, max: 10, form: FORM, hint: '0 for as many as they like.' })}
-${toggle('panel.hints', 'They can see the hints you write', panel.hints !== false).replace('type="checkbox"', `type="checkbox" form="${FORM}"`)}
-<div data-show-when="panel.feedback=each" data-form="${FORM}">${choose('panel.next', 'Which question comes next', panel.next || 'order', NEXT_CHOICES, { form: FORM })}</div>
-</div>
-<div class="kind-fields" data-show-when="kind=writing" data-form="${FORM}">
-${text('panel.prompt', 'What to write', panel.prompt, { rows: 5, form: FORM })}
-<div class="fields two">${text('panel.min_words', 'At least (words)', panel.min_words ?? '', { type: 'number', min: 1, form: FORM })}${text('panel.max_words', 'At most (words)', panel.max_words ?? '', { type: 'number', min: 1, form: FORM })}</div>
-${text('panel.rubric_lines', 'What makes it good', (panel.rubric || []).map((row) => `${row.criterion}${row.description ? `: ${row.description}` : ''}`).join('\n'), { rows: 3, form: FORM, hint: 'One per line: a name, a colon, what it means. Learners see these, and so does the AI.' })}
-${toggle('panel.lock_on_submit', 'Handed in once: they can’t change it afterwards', panel.lock_on_submit === true).replace('type="checkbox"', `type="checkbox" form="${FORM}"`)}
-</div>
-<div class="kind-fields" data-show-when="kind=reading" data-form="${FORM}" data-say-box>
-${panel.file_ref ? `<p class="v-note">The reading: ${esc((doc.files || []).find((file) => file.ref === panel.file_ref)?.name || panel.file_ref)}</p>` : '<p class="v-note">No PDF yet.</p>'}
-${locked ? '' : dropZone({ id: 'reading-file', label: panel.file_ref ? 'Drop another PDF to replace it' : 'Drop a PDF here', accept: '.pdf,application/pdf', upload: `POST courses/${code}/activities/${activity.key}/reading` })}${say()}
-</div>
-<div class="kind-fields" data-show-when="kind=embed" data-form="${FORM}">
-${text('panel.url', 'Its address', panel.url, { type: 'url', form: FORM, placeholder: 'https://', hint: 'It has to allow being shown inside another page.' })}
-</div>`;
-}
-
 // --- What learners do --------------------------------------------------------------------------------
-
-const onThisForm = (id, markup) => markup.replaceAll('type="radio"', `type="radio" form="${id}"`).replaceAll('type="checkbox"', `type="checkbox" form="${id}"`);
 
 // What a panel holds, on its step's form. Names are the panel's: a panel can be in more than one step.
 function panelFields(panel, doc, code, activityKey, locked) {
@@ -419,7 +385,7 @@ ${guidanceBlock(activity, api, locked, suggested.guidance)}
 </details>`;
 }
 
-async function activityBody({ library, classes, records, settings, origin, simple, url, agentPage, defaultsAsked = false }, match) {
+async function activityBody({ library, classes, records, settings, simple, url, agentPage, defaultsAsked = false }, match) {
   const entry = await courseAt(library, match[1]);
   const { doc, meta, code } = entry;
   const found = activityIn(doc, match[2]);
@@ -1020,7 +986,7 @@ export const activityPages = [
       ['POST', /^courses\/([\w-]+)\/activities\/([\w-]+)\/copy$/, async ({ library }, match) => {
         const { doc } = await changeCourse(library, match[1], null, (draft) => {
           const { activity, index, list } = activityIn(draft, match[2]);
-          const { key: _key, id: _id, ...rest } = structuredClone(activity);
+          const rest = Object.fromEntries(Object.entries(structuredClone(activity)).filter(([name]) => !['key','id'].includes(name)));
           // Its own questions: a copy made to change into something else mustn't change the original.
           for (const panel of rest.workspace?.panels || []) {
             const set = panel.type === 'questions' && draft.question_sets?.find((item) => item.ref === panel.set_ref);
@@ -1124,7 +1090,7 @@ export const activityPages = [
       ['POST', /^courses\/([\w-]+)\/activities\/([\w-]+)\/standard$/, async ({ library }, match, body) => {
         const skill = (await skills()).skillAtLevel(body?.skill, body?.level);
         if (!skill) throw refused('That skill isn’t in the framework.', 404, 'skill_not_found');
-        const { object: _object, ...kept } = skill;
+        const kept = Object.fromEntries(Object.entries(skill).filter(([name]) => !['object'].includes(name)));
         await changeCourse(library, match[1], null, (doc) => withTeaching(activityIn(doc, match[2]).activity, { standard: kept }), 'Chose a skill');
         return { said: 'Added.' };
       }],

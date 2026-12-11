@@ -109,7 +109,7 @@ const fetchGraph = (url) => ({ entry: 'in', nodes: [{ id: 'in', type: 'input', n
 test('a Fetch URL step on a Node host refuses a name that resolves to a private address', async () => {
   const seen = [];
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => { seen.push(String(url)); return new Response('secret', { headers: { 'content-type': 'text/plain' } }); };
+  globalThis.fetch = async (url) => { seen.push(String(url)); return new Response('secret', { headers: { 'content-type': 'text/plain' } }); };
   try {
     await assert.rejects(runAgent(fetchGraph('https://private-metadata.example/latest/meta-data'), { input: 'hi' }), (error) => error.code === 'http_url_not_allowed' && /private address/.test(error.message));
     assert.deepEqual(seen, [], 'it was fetched');
@@ -189,7 +189,7 @@ test('the check is the same at every step of the way out: a redirect, a served a
   assert.deepEqual(hits, [], 'one private answer among public ones is enough to refuse');
 
   const { fetchAgentUrl } = await import('../src/agents/http.js');
-  const hop = publicFetch(async (url) => new Response('', { status: 302, headers: { location: 'https://private-inside.example/' } }));
+  const hop = publicFetch(async () => new Response('', { status: 302, headers: { location: 'https://private-inside.example/' } }));
   await assert.rejects(fetchAgentUrl({ url: 'https://outside.example/', method: 'GET' }, { httpFetch: hop }), /private address/);
 
   const { serve } = await import('../src/serve.js');

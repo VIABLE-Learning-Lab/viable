@@ -5,7 +5,7 @@
  */
 import { showCode } from '../server/classList.js';
 import { activityKeys } from '../server/library.js';
-import { kindOfActivity, courseAt } from './course.js';
+import { courseAt } from './course.js';
 import { flowOf, flowWords, PANEL_WORDS, reviewOf } from './flow.js';
 import { esc, qrSvg, reachOf, say } from './forms.js';
 import { icon } from './icons.js';
@@ -14,7 +14,6 @@ import { goalWords, goalsIn, isCheck } from './goals.js';
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const HELP_WORDS = { step_up: 'asks first, then hints, then shows an example', ask_first: 'asks what they think first', hint: 'gives hints only, never the answer', explain: 'explains the idea directly, then has them try one', check_only: 'only checks their work' };
-const KIND_WORDS = { chat: 'A conversation', page: 'A page to read', questions: 'Questions', writing: 'Writing', reading: 'Reading', embed: 'A web page', several: 'Several panels' };
 const SIGN_IN = { code: 'with a personal code on a card', ask: 'by typing their name or ID', browser: 'without signing in: each browser is one learner' };
 
 export const activitiesOf = (doc) => { const list = doc.course?.activities || []; const keys = activityKeys(list); return list.map((activity, index) => ({ ...activity, key: keys[index] })); };

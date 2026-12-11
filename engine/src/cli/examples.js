@@ -8,7 +8,7 @@ const nearby = (doc) => ({
   ...doc,
   files: (doc.files || []).map((file) => {
     const tail = String(file.url || '').split('/').slice(-2).join('/');
-    const { url: _url, ...rest } = file;
+    const rest = Object.fromEntries(Object.entries(file).filter(([name]) => !['url'].includes(name)));
     return tail && existsSync(`${DIR}${tail}`) ? { ...rest, path: tail } : existsSync(`${DIR}files/${tail}`) ? { ...rest, path: `files/${tail}` } : file;
   })
 });

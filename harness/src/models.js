@@ -91,7 +91,7 @@ export function openAICompatible({ baseUrl = shellValue('OPENAI_BASE_URL') || 'h
     }
     // An endpoint that refuses to stream still answers whole.
     if (stream && response.status === 400) {
-      const { stream_options: _options, ...whole } = body;
+      const whole = Object.fromEntries(Object.entries(body).filter(([name]) => !['stream_options'].includes(name)));
       response = await send({ ...whole, stream: false });
     }
     const isStream = stream && response.ok && /event-stream/i.test(response.headers?.get?.('content-type') || '');

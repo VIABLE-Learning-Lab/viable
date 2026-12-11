@@ -69,7 +69,7 @@ export function createShell({ panels, factories, steps = null }) {
     if (handOn) end.append(button('ws-out', CONFIG.course.shared ? 'Sign out' : 'Not you?', () => {
       // Talking stops and the microphone is let go before anything of this learner is cleared.
       if (window.VIABLE_CHAT && window.VIABLE_CHAT.hush) window.VIABLE_CHAT.hush();
-      try { Object.keys(localStorage).filter((key) => key.startsWith('viable-chat:')).forEach((key) => localStorage.removeItem(key)); sessionStorage.removeItem('viable-course:here'); } catch (e) { /* storage unavailable */ }
+      try { Object.keys(localStorage).filter((key) => key.startsWith('viable-chat:')).forEach((key) => localStorage.removeItem(key)); sessionStorage.removeItem('viable-course:here'); } catch { /* storage unavailable */ }
       location.href = CONFIG.course.url;
     }));
     if (CONFIG.course.done === 'button') { const done = button('ws-done', 'I’m done'); done.setAttribute('data-done', ''); end.append(done); }

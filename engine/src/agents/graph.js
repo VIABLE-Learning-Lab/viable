@@ -564,7 +564,7 @@ export function collectGraphModels(graph) {
 function roughJsonSize(value) {
   try {
     return new TextEncoder().encode(JSON.stringify(value ?? null)).length;
-  } catch (_) {
+  } catch {
     return Number.MAX_SAFE_INTEGER;
   }
 }

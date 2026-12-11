@@ -143,7 +143,7 @@ export function prepareChatPrompt(data, decrypt) {
                 if (metadataString !== '{}') {
                    prompt += `\nAdditional context: ${metadataString}`;
                 }
-              } catch (e) { /* Ignore metadata */ }
+              } catch { /* Ignore metadata */ }
             }
           }
         });

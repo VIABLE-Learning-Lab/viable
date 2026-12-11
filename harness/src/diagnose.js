@@ -109,8 +109,6 @@ const decimals = (a, b) => (a.kind === 'decimal' || b.kind === 'decimal') && !is
 const wholes = (a, b) => a.kind === 'whole' && b.kind === 'whole';
 const signed = (a, b) => wholes(a, b) && (a.sign < 0 || b.sign < 0);
 const unsigned = (a, b) => wholes(a, b) && a.sign > 0 && b.sign > 0;
-// A mixed number or a whole as a top over its bottom, the way it should be changed.
-const top = (x) => x.w * x.q + x.p;
 const part = (x) => num(x.p, x.q);
 const fromText = (text) => (text === '' || text === '-' ? null : num(Number(text)));
 const decimalFrom = (wholePart, afterPart) => num(digits(`${wholePart}${afterPart}`), 10 ** String(afterPart).length);

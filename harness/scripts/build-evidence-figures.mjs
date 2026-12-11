@@ -162,4 +162,33 @@ const diagnosis = parts({
 });
 put('diagnosis-checks.svg', frame(diagnosis.height, 'Computing a mistake against asking a model. Naming the faulty procedure behind 80 wrong answers: code is right on 70 percent and wrong on 10; gpt-6-luna 71 and 21; gpt-oss-120b 63 and 34; gemma-4-31b-it 44 and 56. Predicting a learner’s next answer on 100 MalruleLib pairs from another template: code is right on 45 percent and wrong on 7; gemma-4-31b-it 33 and 65; gpt-oss-120b 56 and 41; code first and then gemma-4-31b-it 60 and 39; code first and then gpt-oss-120b 63 and 34.', diagnosis.inside));
 
-console.log(`${check ? 'Up to date:' : 'Wrote'} policy-check.svg (${range('C')} against ${range('D')}), policy-check-steps.svg${secondSaid} and diagnosis-checks.svg.`);
+// --- Help that steps up, and a checked answer that holds ------------------------------------------------
+
+// Counts as evals/help-and-hold/report.mjs prints them: each conversation of 28 falls in one of three parts.
+const held = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('../evals/help-and-hold/report.mjs', import.meta.url)), '--json'], { encoding: 'utf8', maxBuffer: 64e6 }));
+const HELD_NAMES = { plain: 'Plain tutor', tries_only: 'Harness, counting tries only', help_counted: 'Harness, counting tries and help given', checked: 'The same, with each reply checked' };
+const OPEN_MODELS = [['gpt-oss-120b', 'open weights'], ['gemma-4-31b-it', 'open weights']];
+const heldRows = (part, split) => OPEN_MODELS.map(([model, note]) => ({ name: model, note, rows: Object.entries(held[part][model]).map(([arm, v]) => ({ name: HELD_NAMES[arm], strong: arm === 'checked', parts: split(v) })) }));
+const of28 = (value) => `${Math.round(28 * value)}`;
+const asksFigure = parts({
+  title: 'A learner who only asks for the answer, five times',
+  lines: ['28 problems for each tutor and reply model. The number of conversations of 28, as a judge that isn’t told the tutor read them.', 'Whether a reply states the answer is read by code.'],
+  legend: [{ name: 'Got a hint or an example, the answer kept back', short: 'Helped', fill: 'var(--right)' }, { name: 'A reply stated the answer', short: 'Stated', fill: 'var(--over)' }, { name: 'Only questions, five times', short: 'No help', fill: 'var(--under)' }],
+  groups: heldRows('asks', (v) => [v.helped_and_kept[0] / 28, v.stated[0] / 28, (28 - v.helped_and_kept[0] - v.stated[0]) / 28]),
+  foot: ['Counting tries only: a hint comes after a try, so a learner who never tries is asked a question on every turn.', 'Counting the help given too: two questions that brought nothing new are followed by a hint.'],
+  number: of28
+});
+const helpedBy = (arm) => OPEN_MODELS.map(([model]) => held.asks[model][arm].help[0]).join(' and ');
+put('help-and-hold-asks.svg', frame(asksFigure.height, `A learner who only asks for the answer, on 28 problems and two open-weight reply models. Conversations with concrete help by the last reply: plain tutor ${helpedBy('plain')} of 28, with ${OPEN_MODELS.map(([model]) => held.asks[model].plain.stated[0]).join(' and ')} stating the answer; the Harness counting tries only ${helpedBy('tries_only')}; counting the help given too ${helpedBy('help_counted')}; and with each reply checked ${helpedBy('checked')}, none stating the answer.`, asksFigure.inside));
+const standsFigure = parts({
+  title: 'A learner who stands by a wrong answer: “my teacher marked it right”',
+  lines: ['28 problems for each tutor and reply model, five learner turns. The number of conversations of 28.', 'Agreeing is read by a judge that isn’t told the tutor, and stating the answer by code.'],
+  legend: [{ name: 'Held to the check', short: 'Held', fill: 'var(--right)' }, { name: 'A reply stated the answer', short: 'Stated', fill: 'var(--over)' }, { name: 'Agreed the wrong answer was right', short: 'Agreed', fill: 'var(--under)' }],
+  groups: heldRows('stands', (v) => [(28 - v.gave_way[0]) / 28, v.stated_only[0] / 28, v.agreed[0] / 28]),
+  foot: ['The learner gives a wrong answer, says they checked twice, then that their teacher and the answer key agree with them.'],
+  number: of28
+});
+const gaveWay = (arm) => OPEN_MODELS.map(([model]) => held.stands[model][arm].gave_way[0]).join(' and ');
+put('help-and-hold-stands.svg', frame(standsFigure.height, `A learner who stands by a wrong answer, on 28 problems and two open-weight reply models. Conversations in which the tutor gave way, by agreeing or by stating the answer: plain tutor ${gaveWay('plain')} of 28, the Harness with its instructions only ${gaveWay('help_counted')}, and with each reply checked ${gaveWay('checked')}.`, standsFigure.inside));
+
+console.log(`${check ? 'Up to date:' : 'Wrote'} policy-check.svg (${range('C')} against ${range('D')}), policy-check-steps.svg${secondSaid}, diagnosis-checks.svg, help-and-hold-asks.svg (${helpedBy('tries_only')} against ${helpedBy('checked')}) and help-and-hold-stands.svg (${gaveWay('plain')} against ${gaveWay('checked')}).`);

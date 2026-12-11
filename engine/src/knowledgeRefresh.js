@@ -49,7 +49,7 @@ export async function refreshPackage(packagePath, { out, fetch, lookup = dnsLook
   const write = async (text) => { page += 1; const name = `files/page-${String(page).padStart(4, '0')}.md`; await put(name, text); return name; };
   // A page kept from the old snapshot keeps its text, under a name of this copy's.
   const carried = async (entry) => {
-    if (entry.read_this_time) { const { read_this_time: _now, ...fresh } = entry; return fresh; }
+    if (entry.read_this_time) { return Object.fromEntries(Object.entries(entry).filter(([name]) => !['read_this_time'].includes(name))); }
     const bytes = held ? held.get(entry.path) : await read(entry.path);
     return bytes ? { ...entry, path: await write(new TextDecoder().decode(bytes)) } : null;
   };

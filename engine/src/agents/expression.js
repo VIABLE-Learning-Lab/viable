@@ -331,8 +331,8 @@ function evalNode(node, scope) {
       const l = evalNode(node.left, scope);
       const r = evalNode(node.right, scope);
       switch (node.op) {
-        case '==': return l == r; // eslint-disable-line eqeqeq
-        case '!=': return l != r; // eslint-disable-line eqeqeq
+        case '==': return l == r;
+        case '!=': return l != r;
         case '===': return l === r;
         case '!==': return l !== r;
         case '<': return l < r;

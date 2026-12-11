@@ -66,10 +66,10 @@ export function reading(panel, api) {
       const res = await fetch(BASE + '/reading/' + encodeURIComponent(panel.id) + QUERY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visitor: visitor() }) });
       if (!res.ok) { const failed = await res.json().catch(() => ({})); status.textContent = (res.status === 403 && failed.error && failed.error.message) || 'This document couldn’t be opened. Ask your teacher to check it.'; return; }
       data = new Uint8Array(await res.arrayBuffer());
-    } catch (error) { status.textContent = 'This document couldn’t be opened. Check your connection and reload.'; return; }
+    } catch { status.textContent = 'This document couldn’t be opened. Check your connection and reload.'; return; }
     try {
       doc = await lib.getDocument({ data, cMapUrl: CONFIG.pdf.data + 'cmaps/', cMapPacked: true, standardFontDataUrl: CONFIG.pdf.data + 'standard_fonts/', wasmUrl: CONFIG.pdf.data + 'wasm/', isEvalSupported: false, enableXfa: false }).promise;
-    } catch (error) { status.textContent = 'This document couldn’t be opened. Ask your teacher to check it.'; return; }
+    } catch { status.textContent = 'This document couldn’t be opened. Ask your teacher to check it.'; return; }
     pageCount = doc.numPages;
     of.textContent = 'of ' + pageCount;
     api.setBadge(panel.id, pageCount + ' pages');

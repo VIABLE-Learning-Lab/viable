@@ -4,7 +4,7 @@
  * from what is served. No Node built-ins.
  */
 import { scriptJson } from '../learner/shell.js';
-import { h, PARTS_CSS, treeHtml, vettingRounds } from '../../../harness/src/ui/parts.js';
+import { PARTS_CSS, treeHtml, vettingRounds } from '../../../harness/src/ui/parts.js';
 import { markSvg, themeCss } from '../../../harness/src/ui/theme.js';
 import { TARGET_NAMES } from '../server/targets.js';
 import { graphOf } from '../server/runtime.js';

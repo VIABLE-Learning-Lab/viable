@@ -144,7 +144,8 @@ function shuffled(item) {
 
 /** What a page may show of an item: everything but its key, hints and explanation (they come one at a time, or with feedback), its scoring notes, and its worked solution and wrong answers, which are keys too. */
 export function publicItem(item) {
-  const { answer: _answer, explanation: _explanation, hints, rubric: _rubric, steps: _steps, wrong: _wrong, ...rest } = item;
+  const { hints } = item;
+  const rest = Object.fromEntries(Object.entries(item).filter(([name]) => !['answer','explanation','hints','rubric','steps','wrong'].includes(name)));
   return { ...rest, ...(item.type === 'order' ? { choices: shuffled(item) } : {}), hints: hints ? hints.length : 0, gradable: gradable(item), ...(item.type === 'cloze' ? { blanks: item.answer.blanks.length } : {}) };
 }
 export const gradable = (item) => !['open', 'code', 'spoken'].includes(item.type) && !(item.type === 'short' && !item.answer.accept);

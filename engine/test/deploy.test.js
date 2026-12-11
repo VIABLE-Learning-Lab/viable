@@ -14,7 +14,7 @@ import { verifyServer } from '../src/cli/verify.js';
 import { packageAgents, readAgentFile } from '../src/run.js';
 import { createApp } from '../src/server/app.js';
 import { inspectPackage } from '../src/server/inspect.js';
-import { eventToRequest, lambdaHandler, lambdaStreamHandler } from '../src/server/lambda.js';
+import { eventToRequest, lambdaHandler } from '../src/server/lambda.js';
 import { modelPlan } from '../src/server/models.js';
 import { listen } from '../../harness/src/net/node.js';
 import { openAICompatible } from '../src/server/runtime.js';

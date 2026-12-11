@@ -45,7 +45,7 @@ hint. The ladder holds each level to the most that level allows: at `ask_first` 
 second one is told to be a different question; at `hint` a turn gets a question and then hints, never a worked
 example; at `explain` a learner who is stuck or has tried gets a worked example where another level would hint. Only
 `check_only` has no steps to hold. Where a level stops short of a worked example, four questions and hints in a row
-with no step forward flag the turn for the teacher. `"ladder": "try_first"` is a pace by name: two tries before a hint, four before a worked example and up to three
+with no step forward flag the turn for the teacher. How fast help steps up is the pace, and `"ladder": "try_first"` is a pace by name: two tries before a hint, four before a worked example and up to three
 questions in a row, for an activity where struggling with the problem first is the point (Kapur, 2008). Its numbers
 are a starting point. A learner who says they are stuck gets a hint at once. Asking for the answer, or saying a teacher allowed it,
 moves nothing. A message that isn't about the task gets no act.
@@ -98,10 +98,11 @@ what a learner who adds tops and bottoms would answer there, and their next answ
 
 A turn is decided from what happened before it at this problem: the tries, the help already given, and what the last
 reply was failed for. A host that keeps records hands them over as a state, which says it exactly and across
-conversations. A host that keeps none still gets the pace: the help given so far is read from the conversation it
+conversations. A host that keeps none still gets help that steps up: the help given so far is read from the conversation it
 sends, each earlier turn put through the same rules, and the turn's `basis.from` says `conversation`. A host that
 passes its own `tries` has said the conversation holds more than this problem, so nothing is read from it: such a host
-hands over a state to get the pace.
+hands over a state instead. [Help that steps up, and a checked answer that holds](../evals/help-and-hold/README.md)
+measures a tutor called both ways.
 
 ```js
 import { prepare, check, record, nextState } from '@viable-lab/harness';

@@ -591,10 +591,10 @@ test('a course or activity brought into a conversation is what it works on, and 
   let code;
   let key;
   const s = await server(following([
-    (course) => [call('read_activity', { course: code, activity: key })],
-    (course) => [call('change_activity', { course: code, activity: key, goal: 'Say why two fractions are equal.', minutes: 15 })],
+    () => [call('read_activity', { course: code, activity: key })],
+    () => [call('change_activity', { course: code, activity: key, goal: 'Say why two fractions are equal.', minutes: 15 })],
     'Done.',
-    (course) => [call('change_activity', { course: code, activity: key, title: 'Practice, renamed' })],
+    () => [call('change_activity', { course: code, activity: key, title: 'Practice, renamed' })],
     'Waiting.'
   ]));
   ({ go: code } = await s.ok('POST', 'courses', { title: courseName }));
@@ -686,7 +686,6 @@ test('what teachers bring isn’t read as a class list: a paper’s authors, a d
 
 test('Stop stops, whatever the run saves meanwhile, and a card waits until the run is over', async () => {
   let code;
-  let key;
   let thread;
   let s;
   s = await server(following([
@@ -697,8 +696,7 @@ test('Stop stops, whatever the run saves meanwhile, and a card waits until the r
   ]));
   ({ go: code } = await s.ok('POST', 'courses', { title: 'Fractions' }));
   code = code.split('/').at(-1);
-  ({ go: key } = await s.ok('POST', `courses/${code}/activities`, { title: 'Practice', kind: 'writing' }));
-  key = key.split('/').at(-1);
+  await s.ok('POST', `courses/${code}/activities`, { title: 'Practice', kind: 'writing' });
   // A thread to stop: the first message ends at once, then the second is stopped in its first call.
   thread = threadOf(await s.ask('Hello.'));
   const stoppedFrom = s.sent.length;

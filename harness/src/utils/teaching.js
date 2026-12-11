@@ -163,7 +163,9 @@ export function wayOf(value) {
 export function teachingWith(teaching, way) {
   const over = wayOf(way);
   if (!over) return teachingSettings(teaching);
-  const { speaks_up: _speaks, ladder: held, ...own } = teachingSettings(teaching) || {};
+  const base = teachingSettings(teaching) || {};
+  const held = base.ladder;
+  const own = Object.fromEntries(Object.entries(base).filter(([name]) => !['speaks_up','ladder'].includes(name)));
   const speaks = over.speaks_up === 'off' ? null : over.speaks_up || teachingSettings(teaching)?.speaks_up || null;
   const ladder = over.ladder === 'off' ? null : over.ladder || held || null;
   return teachingSettings({ ...own, ...(over.help ? { help: over.help } : {}), ...(ladder ? { ladder } : {}), ...(speaks ? { speaks_up: speaks } : {}) });
@@ -223,7 +225,8 @@ export function teachingSettings(value) {
 export function teachingContext(teaching, section = null) {
   const saved = teachingSettings(teaching);
   if (!saved) return null;
-  const { watch_for: _watch, sections, turn_brief: _brief, design: _design, speaks_up: _speaksUp, ladder: _ladder, ...own } = saved;
+  const { sections } = saved;
+  const own = Object.fromEntries(Object.entries(saved).filter(([name]) => !['watch_for','sections','turn_brief','design','speaks_up','ladder'].includes(name)));
   const theirs = section ? sections?.[section] : null;
   const settings = theirs ? { ...own, help: theirs.help || own.help, ...(theirs.note ? { note: theirs.note } : {}) } : own;
   if (!settings.goal && !settings.help && !settings.standard && !settings.misconceptions && !settings.guidance && !settings.note && !settings.tools_off && !settings.role && !settings.reviewer_reads) return null;

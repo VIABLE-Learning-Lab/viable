@@ -93,7 +93,7 @@ function agentAlone(doc, ref) {
   const searched = new Set([...agents.values()].flatMap((agent) => graphKnowledgeRefs(agent.graph)));
   const knowledge = (doc.knowledge_bases || []).filter((kb) => searched.has(kb.ref));
   const read = new Set(knowledge.flatMap((kb) => kb.file_refs || []));
-  const { course: _course, question_sets: _sets, ...rest } = doc;
+  const rest = Object.fromEntries(Object.entries(doc).filter(([name]) => !['course','question_sets'].includes(name)));
   return { ...rest, title: first.name, description: first.description ?? null, agents: [...agents.values()], knowledge_bases: knowledge, files: (doc.files || []).filter((file) => read.has(file.ref)) };
 }
 

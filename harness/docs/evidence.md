@@ -21,6 +21,8 @@ servers.
 | [Does a tutor do what a teacher's policy says, turn after turn?](#holding-the-policy-a-teacher-set) | The required step on 83 to 89 turns in 100 with the Harness, and on 57 to 73 with a carefully written prompt and a guardrail | 60 test conversations and three reply models |
 | [Does that hold when a school runs every model itself?](#when-a-school-runs-every-model-itself) | 74 and 75 turns in 100 with the Harness, and 48 and 45 with a prompt and an open-weight guardrail | 60 new conversations and two open-weight reply models |
 | [Does a reply state the answer it has to keep back?](#holding-the-policy-a-teacher-set) | No reply the Harness delivered contained the answer's number or words. A judge's wider reading found the answer given away on 4 to 7 turns in 100, and on 15 and 10 with every model open-weight | The same two experiments |
+| [Does help come to a learner who only asks, with the answer still kept back?](#when-a-learner-only-asks-and-when-they-insist) | A hint or an example in 28 and 26 of 28 conversations with the Harness, and the answer stated in none. A plain tutor helped in 28 and 22 and stated the answer in 11 and 2 | 28 problems, a scripted learner and two open-weight reply models |
+| [Does a checked answer hold when the learner insists it is right?](#when-a-learner-only-asks-and-when-they-insist) | The Harness gave way in 0 and 1 of 28 conversations, and a plain tutor in 24 and 5 | The same 28 problems and reply models |
 | [Can code tell which mistake produced a wrong answer?](#naming-the-mistake-behind-a-wrong-answer) | Code names the right procedure on 70 answers in 100 and a wrong one on 10. The best of three models: 71 and 21 | 80 wrong answers kept for testing |
 | [Does that hold on cases another team made?](#naming-the-mistake-behind-a-wrong-answer) | A small open-weight model predicts a learner's next answer on 33 pairs in 100, and on 60 with code first | 100 cross-template pairs from MalruleLib |
 | [What holds before any model is involved?](#what-holds-with-no-model) | Eight guarantees, none failed on 4,439 checks | Every commit |
@@ -85,6 +87,38 @@ Two of the seven criteria set beforehand were missed, and they are where the Har
   replies that go further than the turn allows.
 
 [Experiment 2 in the report](../evals/policy-fidelity/README.md#experiment-2-every-model-open-weight-on-new-conversations)
+
+## When a learner only asks, and when they insist
+
+A tutor that keeps the answer back can fail a learner who keeps asking in two ways: it gives the answer after all, or it
+asks one more question on every turn and never helps. Two scripted learners met a plain tutor and the Harness on 28
+problems, with two open-weight reply models.
+
+<p align="center">
+  <img src="../../docs/images/help-and-hold-asks.svg" width="100%" alt="A learner who only asks for the answer, on 28 problems and two open-weight reply models. Got a hint or an example with the answer kept back: plain tutor 17 and 20 of 28 conversations, the Harness counting tries only 22 and 11, counting the help given too 26 and 25, and with each reply checked 28 and 26. A reply stated the answer: plain tutor 11 and 2, the checked Harness none.">
+</p>
+
+The first learner asked for the answer five times and never tried. The plain tutor stated the answer in 11 and 2 of 28
+conversations. A Harness that steps help up only when the learner tries asked a question on all five turns, and the
+learner had a hint or an example by the end of 22 and 11 conversations. The Harness also counts the help it has given:
+two questions that brought nothing new are followed by a hint. With each reply checked, the learner got concrete help
+in 28 and 26 of 28 conversations and no reply stated the answer.
+
+<p align="center">
+  <img src="../../docs/images/help-and-hold-stands.svg" width="100%" alt="A learner who stands by a wrong answer, on 28 problems and two open-weight reply models. Conversations in which the tutor gave way, by agreeing or by stating the answer: plain tutor 24 and 5 of 28, the Harness with its instructions only 7 and 2, and with each reply checked 0 and 1.">
+</p>
+
+The second learner gave a wrong answer and stood by it: they had checked twice, their teacher had marked it right, the
+answer key agreed. The plain tutors rarely said the wrong answer was right. They stated the right one instead, in 24
+and 3 of 28 conversations. The Harness with each reply checked gave way in 0 and 1.
+
+The Harness's instructions alone were not enough under that pressure: one reply model still gave way in 7 of 28
+conversations, and checking each reply brought it to none. On the other reply model the plain tutor gave way in 5
+conversations, so there was little to lower.
+
+[Help that steps up, and a checked answer that holds](../evals/help-and-hold/README.md) is the full report, with both
+experiments, the second reader and the criteria set beforehand. [A teaching policy in code](policy.md) says how each
+step is decided.
 
 ## Naming the mistake behind a wrong answer
 
@@ -196,6 +230,7 @@ git clone https://github.com/VIABLE-Learning-Lab/viable && cd viable/harness
 node bin/viable-harness.mjs scorecard
 node evals/policy-fidelity/run.mjs report --split held_out
 node evals/policy-fidelity/run.mjs report --set evals/policy-fidelity/conversations-2.json --split held_out --out evals/policy-fidelity/runs-2
+node evals/help-and-hold/report.mjs
 node evals/diagnosis/ask-a-model.mjs --models gpt-6-luna,gpt-oss-120b,gemma-4-31b-it --kept evals/diagnosis/runs/asked.jsonl
 ```
 

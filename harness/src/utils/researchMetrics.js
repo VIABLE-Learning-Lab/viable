@@ -200,12 +200,15 @@ export function skillProgress(attempts) {
     skill.last_at = attempt.created_at;
     bySkill.set(attempt.skill, skill);
   }
-  return [...bySkill.values()].map(({ streak, ...skill }) => ({
-    ...skill,
-    accuracy: share(skill.correct, skill.attempts),
-    mastered: skill.mastered_at_attempt != null,
-    wheel_spinning: skill.mastered_at_attempt == null && skill.attempts >= WHEEL_SPIN_ATTEMPTS
-  }));
+  return [...bySkill.values()].map((entry) => {
+    const skill = Object.fromEntries(Object.entries(entry).filter(([name]) => name !== 'streak'));
+    return {
+      ...skill,
+      accuracy: share(skill.correct, skill.attempts),
+      mastered: skill.mastered_at_attempt != null,
+      wheel_spinning: skill.mastered_at_attempt == null && skill.attempts >= WHEEL_SPIN_ATTEMPTS
+    };
+  });
 }
 
 /** One learner's metrics from their turns (rows with message, started_at, conversation_id, first_output_ms, signals, after) and graded attempts. */
