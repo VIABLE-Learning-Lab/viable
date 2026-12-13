@@ -236,7 +236,7 @@ const BOUNDS = [
   ['image', 'max_attempts'], ['image', 'max_items'], ['each', 'max_items'], ['vetting', 'max_attempts'],
   ...['', 'verification_'].flatMap((prefix) => ['temperature', 'top_p', 'max_tokens', 'max_completion_tokens'].map((key) => ['vetting', `${prefix}${key}`]))
 ];
-const REQUIRED = { image: { model: 'flux.2-klein' }, each: { items: '{{plan.json.questions}}' }, vetting: { model: 'viable-3' } };
+const REQUIRED = { image: { model: 'flux.1-schnell' }, each: { items: '{{plan.json.questions}}' }, vetting: { model: 'viable-3' } };
 function accepts(type, key, value) {
   const step = { id: 'step', type, config: { ...REQUIRED[type], [key]: value }, next: 'reply' };
   const nodes = [{ id: 'start', type: 'input', next: 'step' }, step, { id: 'reply', type: 'output' }];

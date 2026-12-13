@@ -31,7 +31,7 @@ export default {
     { text: '. Forgets the pictures after this turn', when: { is: { remember: false } } }
   ],
   settings: [
-    { key: 'model', label: 'Model', widget: 'model', level: 'setup', placeholder: 'flux.2-klein', tip: 'The image model. To change an existing picture, choose one that supports editing.' },
+    { key: 'model', label: 'Model', widget: 'model', level: 'setup', placeholder: 'flux.1-schnell', tip: 'The image model. To change an existing picture, choose one that supports editing.' },
     { key: 'items', label: 'List', widget: 'text', level: 'setup', when: LIST, refs: true, value: true, placeholder: 'Choose a list, such as your LLM step → pictures', tip: 'Each item is one picture: text, or fields such as prompt, label, source and n. Usually an LLM step’s list. At most 6 items and 8 pictures.' },
     { key: 'prompt', label: 'Prompt', widget: 'textarea', level: 'setup', refs: true, value: true, placeholder: 'Describe the picture, or insert your LLM step’s image prompt', tip: 'Describe the scene. To change a picture, name only the change. With a list, leave empty for each item’s prompt, or add to it: “{{item.prompt}}, in watercolour”.' },
     { key: 'operation', label: 'Create or change', widget: 'select', level: 'option', refs: true, value: true, options: ['auto', 'generate', 'edit'], option_labels: { auto: 'Change a picture when one is named, else create', generate: 'Always create a new picture', edit: 'Always change a picture' }, default: 'generate', defaults: [{ when: LIST, value: 'auto' }], tip: 'Whether to draw a new picture or change one. A field from an LLM can decide each turn. Default: create, or with a list, change when an item names a picture.' },

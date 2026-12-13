@@ -8,6 +8,8 @@ existing files.
 
 ### Fixes
 
+- **The image step suggests `flux.1-schnell`.** Its host retired `flux.2-klein` on 2026-11-17, so the step's model field (`engine/src/agents/steps/image.js`, and `schemas/steps.json`) shows `flux.1-schnell` as its example. A step that names `flux.2-klein` is refused with that replacement.
+
 - **A page that holds its content in a form is read.** Fetch URL and knowledge pages (`htmlToSource` in `engine/src/agents/http.js`, and `htmlToMarkdown` in `harness/src/markdown.js` on Node) removed every form and aside whole, so a page that keeps its text or a tool's results in one form came back with only its introduction.
   - A form that posts (`method="post"`) now loses only its controls (inputs, lists, labels and buttons). A form that searches or filters (GET, the default) still goes whole, with its headings and links.
   - An aside in the page's main region stays, unless the page marks it `role="complementary"`, as a side rail of related links or an "On this page" list.

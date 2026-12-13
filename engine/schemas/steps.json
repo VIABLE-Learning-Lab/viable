@@ -1142,7 +1142,7 @@
           "label": "Model",
           "widget": "model",
           "level": "setup",
-          "placeholder": "flux.2-klein",
+          "placeholder": "flux.1-schnell",
           "tip": "The image model. To change an existing picture, choose one that supports editing."
         },
         {
