@@ -6,6 +6,14 @@ existing files.
 
 ## Unreleased
 
+### Fixes
+
+- **A page that holds its content in a form is read.** Fetch URL and knowledge pages (`htmlToSource` in `engine/src/agents/http.js`, and `htmlToMarkdown` in `harness/src/markdown.js` on Node) removed every form and aside whole, so a page that keeps its text or a tool's results in one form came back with only its introduction.
+  - A form that posts (`method="post"`) now loses only its controls (inputs, lists, labels and buttons). A form that searches or filters (GET, the default) still goes whole, with its headings and links.
+  - An aside in the page's main region stays, unless the page marks it `role="complementary"`, as a side rail of related links or an "On this page" list.
+  - Screen-reader text stays in a table, where it names a column or says what a symbol in a cell means. Elsewhere it still goes ("This link opens in a new window").
+  - An icon with an `aria-label` reads as its label, so a table of check marks reads "yes". Other SVG still goes.
+
 ## 0.4.2 (2026-12-11)
 
 ### The starter tutor

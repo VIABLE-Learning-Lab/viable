@@ -44,9 +44,12 @@ async function boundedText(response) {
 // layout the guide-pages container, which also holds the column of boxes under the page list (the
 // librarian's profile, with name and email). Both stay; only the page list itself goes. Screen-reader
 // hints ("This link opens in a new window" after every link) and skip links are noise in passages:
-// the hidden-text classes of Bootstrap and Tailwind, WordPress, and Drupal, and common skip links.
-const SCREEN_READER_ONLY = '.sr-only, .visually-hidden, .visually-hidden-focusable, .screen-reader-text, .element-invisible, .skip-link, #s-lg-public-skiplink';
-const PAGE_CHROME = `nav, aside, noscript, svg, form, button, dialog, [role="navigation"]:not(.s-lib-jqtabs):not(#s-lg-guide-tabs), #s-lg-guide-tabs > ul.nav, [role="search"], [aria-hidden="true"], ${SCREEN_READER_ONLY}`;
+// the hidden-text classes of Bootstrap and Tailwind, WordPress, and Drupal, and common skip links. In a
+// table that text names a column or says what a symbol in a cell means, so there it stays (handlers below).
+// A form that posts loses its controls and keeps the rest: some sites hold a whole page, or a tool's results, in
+// one. A form that searches or filters (GET, the default) goes whole, with its headings, field captions and links.
+const SCREEN_READER_ONLY = '.sr-only, .visually-hidden, .visually-hidden-focusable, .screen-reader-text, .element-invisible';
+const PAGE_CHROME = `nav, noscript, button, input, select, textarea, datalist, label, dialog, [role="navigation"]:not(.s-lib-jqtabs):not(#s-lg-guide-tabs), #s-lg-guide-tabs > ul.nav, [role="search"], [aria-hidden="true"], .skip-link, #s-lg-public-skiplink`;
 
 /**
  * A line of text standing in for an embedded player, so a video or podcast on the page stays
@@ -97,7 +100,8 @@ export function revealHiddenEmails(html) {
 /**
  * Readable Markdown for agents and knowledge bases: the page's main region when it
  * has one (else the converter's default, which drops header and footer), without
- * navigation or forms; email and phone link targets are written into the text so
+ * navigation, search forms, other forms' controls or asides outside it; an icon with a label reads as its label
+ * (a check mark labelled "yes" in a table); email and phone link targets are written into the text so
  * "Email me" keeps its address, and addresses a site hid from scripts are written back
  * (revealHiddenEmails). Links and images are inventoried from the whole page;
  * `knowledge` adds a LibGuides page's own navigation as guide_pages and, for a page with more
@@ -115,6 +119,11 @@ export async function htmlToSource(html, sourceUrl, toMarkdown, signal, { knowle
   let contact = null;
   let title = '';
   const regions = { main: false, role: false };
+  // How many main regions and tables the parser is inside: an aside in the main region is part of
+  // the page (a tool can show its results in one), and screen-reader text in a table labels its data.
+  const within = { main: 0, table: 0 };
+  // One written self-closed ("<table/>") has no end tag and holds nothing: onEndTag refuses it, and it isn't counted.
+  const enter = (name) => ({ element(el) { try { el.onEndTag(() => { within[name] -= 1; }); within[name] += 1; } catch { /* holds nothing */ } } });
   const links = [];
   const images = [];
   const guide = [];
@@ -143,7 +152,19 @@ export async function htmlToSource(html, sourceUrl, toMarkdown, signal, { knowle
       .on('title', { text(chunk) { if (title.length < 300) title += chunk.text; } })
       .on('main', { element() { regions.main = true; } })
       .on('[role="main"]', { element() { regions.role = true; } })
+      .on('main, [role="main"]', enter('main'))
+      .on('table', enter('table'))
       .on(PAGE_CHROME, { element: el => el.remove() })
+      .on('form', { element(el) { if ((el.getAttribute('method') || '').trim().toLowerCase() !== 'post') el.remove(); } })
+      // An aside the page marks as complementary is its side rail ("On this page", related links), even in the main region.
+      .on('aside', { element(el) { if (!within.main || el.getAttribute('role') === 'complementary') el.remove(); } })
+      .on(SCREEN_READER_ONLY, { element(el) { if (!within.table) el.remove(); } })
+      .on('svg', { element(el) {
+        // What a screen reader says for it; an unlabelled drawing says nothing.
+        const label = el.getAttribute('aria-hidden') === 'true' ? '' : decodeHTMLAttribute(el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+        if (label) el.replace(` ${label} `);
+        else el.remove();
+      } })
       .on('a[href^="mailto:"], a[href^="MAILTO:"], a[href^="tel:"]', {
         element(el) {
           const href = el.getAttribute('href') || '';

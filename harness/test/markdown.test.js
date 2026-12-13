@@ -26,3 +26,9 @@ test('the linear readers still read a page as they did', () => {
   assert.equal(htmlToMarkdown('<ul><li><p>one</p></li><li>two</li></ul>'), '- one\n\n- two');
   assert.equal(htmlToMarkdown('<ul><li>a<ul><li>b</li></ul></li></ul>'), '- a\n  - b');
 });
+
+test('a posted form keeps its content, a search form goes, an aside in the main region stays and a labelled icon reads as its label', () => {
+  const page = '<aside>side</aside><main><aside role="complementary">On this page</aside><form><h2>Filters</h2></form><form method="post"><label>Pick</label><select><option>x</option></select><input name="q"><aside><h2>Details</h2><p>Aligned <svg role="img" aria-label="yes"><use href="#c"/></svg><svg aria-hidden="true" aria-label="no"></svg><svg><path d="M0"/></svg></p></aside></form></main>';
+  assert.equal(htmlToMarkdown(page, { selector: 'main' }), '## Details\n\nAligned yes');
+  assert.equal(htmlToMarkdown('<aside>side</aside><form method="post"><p>body</p><button>Go</button></form>'), 'body');
+});

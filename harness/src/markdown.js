@@ -1,8 +1,8 @@
 /**
  * HTML as readable Markdown, for a local run's Fetch URL steps and knowledge files: headings,
- * paragraphs, lists, links, images, table rows and preformatted text, without scripts, styles, forms
- * or site chrome (navigation, asides, and the page's header and footer). On VIABLE, Workers AI
- * converts pages.
+ * paragraphs, lists, links, images, table rows and preformatted text, without scripts, styles, search
+ * forms, other forms' controls or site chrome (navigation, asides outside the main region, and the page's header and
+ * footer). On VIABLE, Workers AI converts pages.
  */
 // What a page's text usually holds. A host with a full decoder passes it: the Engine does.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hellip: '…', times: '×', divide: '÷', minus: '−', frac12: '½', frac14: '¼', frac34: '¾', le: '≤', ge: '≥', ne: '≠', deg: '°', middot: '·', bull: '•', copy: '©' };
@@ -21,8 +21,15 @@ export const decodeEntities = (text) => decoders.text(text);
 /** Replaces how entities are decoded, for a host that has a full decoder. */
 export const useDecoders = (full) => { decoders = full; };
 
-// Removed with what they hold.
-const DROPPED = ['script', 'style', 'template', 'noscript', 'svg', 'head', 'nav', 'aside', 'form', 'button', 'dialog', 'select', 'textarea', 'iframe', 'object'];
+// Removed with what they hold. A form that posts keeps the rest of what it holds (some sites put a whole page in
+// one) while one that searches or filters (GET, the default) goes, an aside in the main region stays, and an icon
+// with a label reads as its label.
+const DROPPED = ['script', 'style', 'template', 'noscript', 'head', 'nav', 'button', 'dialog', 'select', 'textarea', 'label', 'iframe', 'object'];
+const iconLabel = ({ name, attrs }) => {
+  if (name !== 'svg' || attribute(attrs, 'aria-hidden') === 'true') return '';
+  const label = attribute(attrs, 'aria-label').replace(/\s+/g, ' ').trim();
+  return label ? ` ${label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')} ` : '';
+};
 const BLOCKS = new Set(['p', 'div', 'section', 'article', 'main', 'header', 'footer', 'blockquote', 'figure', 'figcaption', 'table', 'thead', 'tbody', 'tfoot', 'dl', 'dt', 'dd', 'address', 'details', 'summary', 'body', 'html']);
 const TAG = /<(\/?)([a-zA-Z][\w-]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/g;
 const MARKER = /^(\s*)(#{1,6}|-|1\.)\s+(.*)$/;
@@ -136,9 +143,12 @@ function tidy(line) {
 
 /** Markdown for an HTML page. base: the page's address, for relative links; selector: its main region. */
 export function htmlToMarkdown(html, { base = null, selector = null } = {}) {
-  let page = replaceElements(withoutComments(String(html ?? '')), DROPPED);
+  let page = replaceElements(withoutComments(String(html ?? '')), [...DROPPED, 'svg'], iconLabel);
+  page = replaceElements(page, ['form'], ({ attrs, inner }) => (attribute(attrs, 'method').trim().toLowerCase() === 'post' ? inner : ''));
+  // An aside the page marks as complementary is its side rail, even in the main region.
+  page = replaceElements(page, ['aside'], ({ attrs, inner }) => (attribute(attrs, 'role') === 'complementary' ? '' : `<aside${attrs}>${inner}</aside>`));
   const main = selector ? region(page, selector) : null;
-  page = main ?? withoutChrome(page);
+  page = main ?? withoutChrome(replaceElements(page, ['aside']));
   // Preformatted text keeps its spacing: set aside, then put back as a fenced block.
   const pre = [];
   page = replaceElements(page, ['pre'], ({ inner }) => `<p>\u0000${pre.push(decoders.text(inner.replace(/<[^<>]+>/g, '')).replace(/^\n+/, '').trimEnd()) - 1}\u0000</p>`);
