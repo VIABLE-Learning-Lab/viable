@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { htmlToMarkdown } from '../src/markdown.js';
+import { compactTables, htmlToMarkdown } from '../src/markdown.js';
 
 test('a hostile page of 5 MiB takes moments, whatever it repeats', () => {
   const MIB = 5 * 1024 * 1024;
@@ -31,4 +31,14 @@ test('a posted form keeps its content, a search form goes, an aside in the main 
   const page = '<aside>side</aside><main><aside role="complementary">On this page</aside><form><h2>Filters</h2></form><form method="post"><label>Pick</label><select><option>x</option></select><input name="q"><aside><h2>Details</h2><p>Aligned <svg role="img" aria-label="yes"><use href="#c"/></svg><svg aria-hidden="true" aria-label="no"></svg><svg><path d="M0"/></svg></p></aside></form></main>';
   assert.equal(htmlToMarkdown(page, { selector: 'main' }), '## Details\n\nAligned yes');
   assert.equal(htmlToMarkdown('<aside>side</aside><form method="post"><p>body</p><button>Go</button></form>'), 'body');
+});
+
+test('a converted table loses its alignment padding, and code keeps its spaces', () => {
+  const padded = '| Mark       | ID      |\n| ---------- | ------- |\n| Core yes   | T0437   |\n\n```\n|  a  |  b  |\n```\nsome  text | here';
+  assert.equal(compactTables(padded), '| Mark | ID |\n| --- | --- |\n| Core yes | T0437 |\n\n```\n|  a  |  b  |\n```\nsome  text | here');
+});
+
+test('a button that opens a section it names, or a tab, stays as a heading; a toggle or a submit goes', () => {
+  const page = '<main><div><button aria-expanded="false" aria-controls="r"><div>On Ramps</div></button></div><ul id="r"><li>Program Management</li></ul><button aria-expanded="false">more...</button><button role="tab">Tasks</button><button>Go</button></main>';
+  assert.equal(htmlToMarkdown(page, { selector: 'main' }), '### On Ramps\n\n- Program Management\n\n### Tasks');
 });

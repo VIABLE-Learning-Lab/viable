@@ -14,6 +14,10 @@ existing files.
   - Screen-reader text stays in a table, where it names a column or says what a symbol in a cell means. Elsewhere it still goes ("This link opens in a new window").
   - An icon with an `aria-label` reads as its label, so a table of check marks reads "yes". Other SVG still goes.
 
+- **A section's or tab's button keeps its title, and converted tables lose their padding.** An accordion's or a FAQ's button (`aria-expanded` with `aria-controls`) and a tab (`role="tab"`) named what follows, but went with every other button: a page of collapsible sections lost its section titles, and a FAQ its questions.
+  - Such a button now stays as a heading; a toggle that names nothing it opens (no `aria-controls`: "more...", a dropdown's "View all") still goes.
+  - A converter pads every table cell to its column's width, which on a page of long rows was half the text. `compactTables` (`harness/src/markdown.js`) takes the padding out of a converted page.
+
 - **Gemini 4 models get the room in a VETTING call that Gemini 3 has.** `thinkingBudget()` (`harness/src/utils/vettingControls.js`) gives a `gemini-4-*` model low reasoning effort and four times the token limit, at least 2,048, as it gives Gemini 2.5 Flash and Pro and Gemini 3. Gemini 4 can't turn its reasoning off, so without this its thinking could use the whole limit before the reply.
 
 ## 0.4.2 (2026-12-11)

@@ -25,7 +25,9 @@ export const useDecoders = (full) => { decoders = full; };
 // one) while one that searches or filters (GET, the default) goes, an aside in the main region stays, and an icon
 // with a label reads as its label.
 const DROPPED = ['script', 'style', 'template', 'noscript', 'head', 'nav', 'button', 'dialog', 'select', 'textarea', 'label', 'iframe', 'object'];
-const iconLabel = ({ name, attrs }) => {
+const iconLabel = ({ name, attrs, inner }) => {
+  // A button that opens a section or a tab names what follows.
+  if (name === 'button') return attrs && ((/\saria-expanded\s*=/i.test(attrs) && /\saria-controls\s*=/i.test(attrs)) || attribute(attrs, 'role') === 'tab') ? `<h3>${inner.replace(/<[^<>]*>/g, ' ')}</h3>` : '';
   if (name !== 'svg' || attribute(attrs, 'aria-hidden') === 'true') return '';
   const label = attribute(attrs, 'aria-label').replace(/\s+/g, ' ').trim();
   return label ? ` ${label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')} ` : '';
@@ -72,6 +74,20 @@ export function replaceElements(html, names, make = () => '') {
     at = element.end;
   }
   return out + html.slice(at);
+}
+
+/**
+ * Markdown with its tables' alignment taken out. A converter pads every cell to its column's widest, so on a page of
+ * long rows (a work role's task statements) half the text can be spaces, and a passage holds half the rows.
+ */
+export function compactTables(markdown) {
+  let fenced = false;
+  return String(markdown).split('\n').map((line) => {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced || !/^\s*\|.*\|\s*$/.test(line)) return line;
+    const row = line.trim().replace(/[ \t]{2,}/g, ' ');
+    return /^\|[\s:|-]+\|$/.test(row) ? row.replace(/-{4,}/g, '---') : row;
+  }).join('\n');
 }
 
 /** The page without its comments and declarations. A comment never closed ends at the next ">". */

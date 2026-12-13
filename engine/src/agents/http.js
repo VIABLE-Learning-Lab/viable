@@ -1,5 +1,5 @@
 import { decodeHTML, decodeHTMLAttribute, escapeUTF8 } from 'entities';
-import { elementsIn, replaceElements, withoutComments } from '../../../harness/src/markdown.js';
+import { compactTables, elementsIn, replaceElements, withoutComments } from '../../../harness/src/markdown.js';
 import { publicUrl } from '../../../harness/src/net/publicUrl.js';
 
 // Fetch only through Workers' public internet transport. Keep
@@ -46,10 +46,12 @@ async function boundedText(response) {
 // hints ("This link opens in a new window" after every link) and skip links are noise in passages:
 // the hidden-text classes of Bootstrap and Tailwind, WordPress, and Drupal, and common skip links. In a
 // table that text names a column or says what a symbol in a cell means, so there it stays (handlers below).
+// A button that opens a section it names (an accordion's or a FAQ's: aria-expanded and aria-controls) or a tab
+// names what follows, so it stays as a heading; other buttons go ("more...", a dropdown's "View all", "Close").
 // A form that posts loses its controls and keeps the rest: some sites hold a whole page, or a tool's results, in
 // one. A form that searches or filters (GET, the default) goes whole, with its headings, field captions and links.
 const SCREEN_READER_ONLY = '.sr-only, .visually-hidden, .visually-hidden-focusable, .screen-reader-text, .element-invisible';
-const PAGE_CHROME = `nav, noscript, button, input, select, textarea, datalist, label, dialog, [role="navigation"]:not(.s-lib-jqtabs):not(#s-lg-guide-tabs), #s-lg-guide-tabs > ul.nav, [role="search"], [aria-hidden="true"], .skip-link, #s-lg-public-skiplink`;
+const PAGE_CHROME = `nav, noscript, button:not([aria-controls]):not([role="tab"]), input, select, textarea, datalist, label, dialog, [role="navigation"]:not(.s-lib-jqtabs):not(#s-lg-guide-tabs), #s-lg-guide-tabs > ul.nav, [role="search"], [aria-hidden="true"], .skip-link, #s-lg-public-skiplink`;
 
 /**
  * A line of text standing in for an embedded player, so a video or podcast on the page stays
@@ -121,7 +123,7 @@ export async function htmlToSource(html, sourceUrl, toMarkdown, signal, { knowle
   const regions = { main: false, role: false };
   // How many main regions and tables the parser is inside: an aside in the main region is part of
   // the page (a tool can show its results in one), and screen-reader text in a table labels its data.
-  const within = { main: 0, table: 0 };
+  const within = { main: 0, table: 0, heading: 0 };
   // One written self-closed ("<table/>") has no end tag and holds nothing: onEndTag refuses it, and it isn't counted.
   const enter = (name) => ({ element(el) { try { el.onEndTag(() => { within[name] -= 1; }); within[name] += 1; } catch { /* holds nothing */ } } });
   const links = [];
@@ -154,7 +156,15 @@ export async function htmlToSource(html, sourceUrl, toMarkdown, signal, { knowle
       .on('[role="main"]', { element() { regions.role = true; } })
       .on('main, [role="main"]', enter('main'))
       .on('table', enter('table'))
+      .on('h1, h2, h3, h4, h5, h6', enter('heading'))
       .on(PAGE_CHROME, { element: el => el.remove() })
+      .on('button[aria-controls], button[role="tab"]', { element(el) {
+        if (el.getAttribute('role') !== 'tab' && !el.hasAttribute('aria-expanded')) el.remove();
+        else if (within.heading) el.removeAndKeepContent();
+        else el.tagName = 'h3';
+      } })
+      // A heading holds a line: blocks inside such a button (a label in a div) would break it.
+      .on('button[aria-controls] div, button[aria-controls] p, button[role="tab"] div, button[role="tab"] p', { element(el) { el.tagName = 'span'; } })
       .on('form', { element(el) { if ((el.getAttribute('method') || '').trim().toLowerCase() !== 'post') el.remove(); } })
       // An aside the page marks as complementary is its side rail ("On this page", related links), even in the main region.
       .on('aside', { element(el) { if (!within.main || el.getAttribute('role') === 'complementary') el.remove(); } })
@@ -241,7 +251,7 @@ export async function htmlToSource(html, sourceUrl, toMarkdown, signal, { knowle
       throw failure('The webpage could not be converted to Markdown. Try again or choose another source.', 'http_markdown_failed');
     }
     return {
-      markdown: result.data,
+      markdown: compactTables(result.data),
       links: [...new Map(links.map(link => [link.url, { ...link, text: decodeHTML(link.text).replace(/\s+/g, ' ').trim() }])).values()],
       images: [...new Map(images.map(image => [JSON.stringify(image), image])).values()],
       title: decodeHTML(title).replace(/\s+/g, ' ').trim(),
@@ -277,7 +287,7 @@ async function patternSource(html, sourceUrl, toMarkdown) {
     throw failure('The webpage could not be converted to Markdown. Try again or choose another source.', 'http_markdown_failed');
   }
   return {
-    markdown: result.data,
+    markdown: compactTables(result.data),
     links: [...new Map(links.map((link) => [link.url, link])).values()],
     images: [...new Map(images.map((image) => [JSON.stringify(image), image])).values()],
     title: text(elementsIn(page, ['title']).next().value?.inner || '')
