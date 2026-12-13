@@ -1700,7 +1700,9 @@ const ASK_SCRIPT = String.raw`(() => {
 
   // What the box says while a message runs: where the server goes on without the page, that it can be closed.
   const WORKING = document.getElementById('ask')?.dataset.goesOn ? 'Working. You can close this page: it goes on, and what it made is here when you come back.' : 'Working. You can write your next message while you wait.';
-  const FILE_READ_MS = 180000;
+  // A long file is read a part at a time, a few minutes for a book: past a minute Ask says so, and it waits.
+  const FILE_READ_MS = 20 * 60000;
+  const LONG_FILE_MS = 60000;
   const RECORDING_SECONDS = 300;
   const V = window.viableConsole;
   const $ = (id) => document.getElementById(id);
@@ -1766,7 +1768,7 @@ const ASK_SCRIPT = String.raw`(() => {
       const chip = Object.assign(document.createElement('span'), { className: 'ask-chip' + (file.status === 'failed' ? ' is-failed' : '') });
       if (file.status === 'ready' || file.status === 'failed') chip.insertAdjacentHTML('beforeend', file.status === 'failed' ? ICON.alert : ICON.file);
       else chip.append(Object.assign(document.createElement('span'), { className: 'ask-spin' }));
-      const title = file.status === 'failed' ? (file.problem || 'This couldn’t be read.') : file.status === 'ready' ? file.name : 'Reading ' + file.name + '…';
+      const title = file.status === 'failed' ? (file.problem || 'This couldn’t be read.') : file.status === 'ready' ? (file.problem ? file.name + ': ' + file.problem : file.name) : 'Reading ' + file.name + '…';
       const named = file.id ? Object.assign(document.createElement('a'), { href: '/console/materials/' + file.id, target: '_blank', rel: 'noopener', textContent: file.name }) : label(file.name);
       named.dataset.tip = title;
       chip.append(named);
@@ -1796,13 +1798,18 @@ const ASK_SCRIPT = String.raw`(() => {
 
   // --- What a file becomes ---
   const watch = async (file) => {
-    const until = Date.now() + FILE_READ_MS;
-    while (!file.gone && file.status !== 'ready' && file.status !== 'failed' && Date.now() < until) {
-      await new Promise((done) => setTimeout(done, 1500));
+    const started = Date.now();
+    let told = false;
+    while (!file.gone && file.status !== 'ready' && file.status !== 'failed' && Date.now() - started < FILE_READ_MS) {
+      const long = Date.now() - started > LONG_FILE_MS;
+      if (long && !told) { told = true; setStatus('“' + file.name + '” is long, so reading it takes a few minutes. You can go on meanwhile.'); }
+      await new Promise((done) => setTimeout(done, long ? 5000 : 1500));
       try { Object.assign(file, await V.call('GET materials/' + file.id)); } catch { break; }
     }
     if (file.status !== 'ready' && file.status !== 'failed') Object.assign(file, { status: 'failed', problem: 'This is taking too long. Try again, or try another copy.' });
     if (file.status === 'failed' && !file.gone) setStatus('“' + file.name + '”: ' + (file.problem || 'It couldn’t be read.'), true);
+    else if (file.status === 'ready' && file.problem && !file.gone) setStatus('“' + file.name + '”: ' + file.problem);
+    else if (told) setStatus(null);
     drawChips();
   };
   const addFile = async (fileOrUrl) => {

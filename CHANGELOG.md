@@ -20,6 +20,8 @@ existing files.
   - Such a button now stays as a heading; a toggle that names nothing it opens (no `aria-controls`: "more...", a dropdown's "View all") still goes.
   - A converter pads every table cell to its column's width, which on a page of long rows was half the text. `compactTables` (`harness/src/markdown.js`) takes the padding out of a converted page.
 
+- **A long material is waited for, and a cut one says so.** A teacher's material that is still being read after a minute says it is long and takes a few minutes, and Ask waits up to 20 minutes for it instead of calling it failed after 3 (`console/ask.js`). A ready material with a problem (only its start was read) shows it on its page and on its chip in Ask (`console/materials.js`).
+
 - **Gemini 4 models get the room in a VETTING call that Gemini 3 has.** `thinkingBudget()` (`harness/src/utils/vettingControls.js`) gives a `gemini-4-*` model low reasoning effort and four times the token limit, at least 2,048, as it gives Gemini 2.5 Flash and Pro and Gemini 3. Gemini 4 can't turn its reasoning off, so without this its thinking could use the whole limit before the reply.
 
 ## 0.4.2 (2026-12-11)

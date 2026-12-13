@@ -127,7 +127,7 @@ ${material.status === 'failed' ? `<button class="v-btn is-small" type="button" d
 <button class="v-btn is-small danger" type="button" data-api="DELETE materials/${esc(material.id)}" data-confirm="Delete “${esc(material.name)}”? Conversations that read it stay. A copy on your computer isn’t touched." data-yes="Delete">Delete</button>
 ${say()}
 </div>
-${material.status === 'failed' ? `<p class="notice">${esc(material.problem || 'This couldn’t be read.')}</p>` : ''}
+${material.status === 'failed' ? `<p class="notice">${esc(material.problem || 'This couldn’t be read.')}</p>` : material.status === 'ready' && material.problem ? `<p class="notice">${esc(material.problem)}</p>` : ''}
 ${material.status === 'reading' ? '<p class="v-note" data-reading>It’s still being read. This page updates when it’s done.</p>' : ''}
 ${words != null ? `<section class="block" aria-labelledby="words-title"><h2 id="words-title">What the AI reads</h2>
 <p class="v-note">Taken from the file, so a picture or a chart may be missing or described in words. The original above is always as you gave it.</p>
