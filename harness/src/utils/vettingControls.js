@@ -16,7 +16,7 @@ export const REVIEW_TOKENS = 1024;
 // model: the resolved model ID (resolvedModelId in config/models.js), not an alias.
 export function thinkingBudget(model, maxTokens) {
   const id = String(model || '');
-  return /^gemini-(2\.5-(flash|pro)$|3)/.test(id) ? { maxTokens: Math.max(maxTokens * 4, 2048), reasoningEffort: 'low' } : { maxTokens };
+  return /^gemini-(2\.5-(flash|pro)$|[34])/.test(id) ? { maxTokens: Math.max(maxTokens * 4, 2048), reasoningEffort: 'low' } : { maxTokens };
 }
 
 // A reasoning model's limit for one VETTING call. models: a host's catalog, to resolve an alias.
